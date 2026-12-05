@@ -54,6 +54,15 @@ async def async_get_config_entry_diagnostics(
             else None,
             "max_current": data.max_current,
             "today_energy": data.today_energy,
+            "surplus": {
+                "options": dict(entry.options),
+                "adjust": coordinator.surplus.adjust_enabled,
+                "auto": coordinator.surplus.auto_enabled,
+                "offset": coordinator.surplus.offset,
+                "status": coordinator.surplus.status,
+                "available_w": coordinator.surplus.available_w,
+                "target_amps": coordinator.surplus.target_amps,
+            },
         },
         TO_REDACT,
     )

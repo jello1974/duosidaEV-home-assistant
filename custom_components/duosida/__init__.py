@@ -28,6 +28,7 @@ from homeassistant.loader import async_get_integration
 
 from .const import DEFAULT_PORT, DOMAIN
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
+from .surplus import SurplusController
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,9 +118,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> b
 
     entry.runtime_data = coordinator
     entry.async_on_unload(coordinator.async_shutdown)
+    coordinator.surplus = SurplusController(hass, entry, coordinator)
+    entry.async_on_unload(coordinator.surplus.async_stop)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Only now: the switches have restored their state.
+    coordinator.surplus.async_start()
+    coordinator.surplus.settings_changed()
     _disable_orphaned_entities(hass, entry, coordinator)
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: DuosidaConfigEntry) -> None:
+    """Reload so the new surplus options take effect."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 @callback

@@ -32,5 +32,64 @@
       "reauth_successful": "The entry now uses local control",
       "reconfigure_successful": "The charger's address was updated"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solar surplus charging",
+        "description": "Pick the sensor that reports your surplus power (W or kW). Then switch \"Duosida surplus adjust current\" and/or \"Duosida surplus start stop\" on, and use \"Duosida surplus offset\" to keep some power back.",
+        "data": {
+          "surplus_entity": "Surplus power sensor",
+          "surplus_type": "What the sensor reports",
+          "surplus_invert": "Invert the sign (the sensor is negative when exporting)",
+          "start_delay": "Start only after the surplus has been enough for",
+          "stop_delay": "Stop only after the surplus has been too low for",
+          "surplus_max_current": "Never charge above (A)",
+          "adjust_interval": "Change the current every"
+        },
+        "data_description": {
+          "surplus_entity": "For example the grid power sensor of your inverter or smart meter. Leave empty to turn surplus charging off.",
+          "surplus_type": "Exported power: what goes to the grid; the draw of the charger itself is added back while it charges. Free power: already the power you can use for charging.",
+          "start_delay": "Seconds. Avoids starting on a passing cloud.",
+          "stop_delay": "Seconds. Avoids stopping on a passing cloud.",
+          "adjust_interval": "How often the charger's current may be changed. \"On sensor change\" follows every new reading (never faster than every 5 s)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "surplus_type": {
+      "options": {
+        "grid_export": "Power exported to the grid",
+        "excess": "Free power available for charging"
+      }
+    },
+    "adjust_interval": {
+      "options": {
+        "15": "15 seconds",
+        "30": "30 seconds",
+        "60": "60 seconds",
+        "on_change": "On every sensor change"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "surplus_status": {
+        "state": {
+          "off": "Off",
+          "no_sensor": "No surplus sensor set",
+          "sensor_unavailable": "Sensor unavailable",
+          "charger_unavailable": "Charger not connected",
+          "no_car": "No car connected",
+          "not_ready": "Car not ready",
+          "low_surplus": "Surplus too low",
+          "starting_soon": "Starting soon",
+          "charging": "Charging on surplus",
+          "stopping_soon": "Stopping soon",
+          "cooldown": "Waiting before the next change"
+        }
+      }
+    }
   }
 }

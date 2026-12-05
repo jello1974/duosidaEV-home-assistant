@@ -80,9 +80,10 @@ show_controls: true         # current slider + start/stop button
 show_stats: true
 show_total: true
 show_temperature: true
+show_solar: true            # solar surplus switches, shown when they exist
 ```
 
-<p align="center"><img src="docs/card-animated.gif" alt="Charging animation" width="300"></p>
+<p align="center"><img src="docs/card-solar.png" alt="Card with solar surplus controls" width="300"> <img src="docs/card-animated.gif" alt="Charging animation" width="300"></p>
 
 The ring shows the live power against what the set maximum current allows;
 the colour follows the charger state (charging, paused, available, offline).
@@ -104,6 +105,44 @@ max_current switch plugged`.
 | Charging (light) | Paused | Compact |
 |---|---|---|
 | <img src="docs/card-charging-light.png" width="240"> | <img src="docs/card-paused.png" width="240"> | <img src="docs/card-compact.png" width="240"> |
+
+## Solar surplus charging
+
+Charge the car from the power your panels export, instead of the grid.
+
+**Set up.** *Settings → Devices & services → Duosida → Configure*:
+
+| Option | Meaning |
+|---|---|
+| Surplus power sensor | A sensor in W or kW (kW is converted). Empty = feature off. |
+| What the sensor reports | *Power exported to the grid* (default): the charger's own draw is added back while it charges, because the grid meter already sees it. *Free power*: the value is already what you can use for charging. |
+| Invert the sign | For meters that show export as a negative number. |
+| Change the current every | 15, 30 or 60 seconds, or *on every sensor change* (never faster than every 5 s). Readings are averaged over the same time, none for *on change*. |
+| Start after / Stop after | How long the surplus must be enough / too low before the charger is started / stopped (default 60 s / 300 s), so a passing cloud does nothing. |
+| Never charge above | Upper limit for the current the controller sets (A). |
+
+**Use it.** Three entities on the device (and on the card):
+
+* `switch.duosida_surplus_adjust_current`: while charging, set the maximum
+  current to what the available power allows (6 A up to your limit).
+* `switch.duosida_surplus_start_stop`: start a session when the surplus has
+  been enough (at least 6 A worth) for the start time, stop it when it has been
+  too low for the stop time. It also applies to sessions you started by hand,
+  so switch it off for manual charging.
+* `number.duosida_surplus_offset` (W): power to keep back. `available = surplus − offset`;
+  a negative offset lets part of the charging come from the grid.
+
+`sensor.duosida_surplus_available` shows the power the controller works with
+and `sensor.duosida_surplus_status` what it is doing (waiting, starting in …,
+stopping in …, charging on surplus). Single phase: amps = watts ÷ line voltage.
+The lower of the average and the latest reading is used, and the current is changed at most as often as you chose. A sensor
+that goes unavailable holds the current settings; it never stops a session.
+After starting or stopping, the controller waits 2 / 5 minutes before the next
+start or stop. It does not start a car that paused itself (full), and after
+its own stop (the charger then reports *Suspended* or *Finishing*) it restarts while the car stays plugged in; the same states without its stop are left alone.
+
+Not tested on every firmware: how the charger reports its state after a stop
+can differ. If it does not restart, send the diagnostics.
 
 ## Not in this version
 

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .duosida_ev import (
     ChargerState,
@@ -46,6 +46,9 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from .surplus import SurplusController
 
 STORAGE_VERSION = 1
 
@@ -116,6 +119,8 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
         self.configuration: Any = None
         # (domain, unique_id) of every entity this build adds to Home Assistant.
         self.provided: set[tuple[str, str]] = set()
+        # Set up by ``__init__`` before the platforms load.
+        self.surplus: SurplusController | None = None
 
         self._failures = 0
         self._next_attempt = 0.0

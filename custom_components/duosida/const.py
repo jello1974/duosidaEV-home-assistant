@@ -35,3 +35,32 @@ CONFIG_FIELD_STOP_ON_DISCONNECT: Final = 28
 
 MIN_CURRENT: Final = 6
 MAX_CURRENT: Final = 32
+
+# --- Solar surplus charging (options of the config entry) -------------------
+CONF_SURPLUS_ENTITY: Final = "surplus_entity"
+CONF_SURPLUS_TYPE: Final = "surplus_type"
+CONF_SURPLUS_INVERT: Final = "surplus_invert"
+CONF_START_DELAY: Final = "start_delay"
+CONF_STOP_DELAY: Final = "stop_delay"
+CONF_SURPLUS_MAX_CURRENT: Final = "surplus_max_current"
+CONF_ADJUST_INTERVAL: Final = "adjust_interval"
+
+# The sensor reports what the house exports to the grid. The charger's own
+# draw is already subtracted from that while it charges, so it is added back.
+SURPLUS_GRID_EXPORT: Final = "grid_export"
+# The sensor reports the power that is free for charging, as is.
+SURPLUS_EXCESS: Final = "excess"
+
+DEFAULT_START_DELAY: Final = 60
+DEFAULT_STOP_DELAY: Final = 300
+SURPLUS_TICK_SECONDS: Final = 15
+# How often the charger's current may be changed: 15, 30 or 60 seconds, or at
+# every change of the surplus sensor.
+ADJUST_ON_CHANGE: Final = "on_change"
+ADJUST_INTERVALS: Final = ("15", "30", "60", ADJUST_ON_CHANGE)
+DEFAULT_ADJUST_INTERVAL: Final = "30"
+# Even "on change" never writes to the charger faster than this.
+ADJUST_FLOOR_SECONDS: Final = 5
+# After starting or stopping on our own, wait before the next such decision.
+SURPLUS_START_COOLDOWN: Final = 120
+SURPLUS_STOP_COOLDOWN: Final = 300

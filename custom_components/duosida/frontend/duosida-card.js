@@ -32,6 +32,24 @@ const STRINGS = {
     plugged: "Car connected",
     unplugged: "No car",
     ev_hint: "Plug in the car to begin",
+    connect_car: "Plug in the car",
+    solar: "Solar surplus",
+    solar_adjust: "Adjust current",
+    solar_auto: "Start / stop",
+    solar_offset: "Offset",
+    solar_available: "available",
+    st_off: "Off",
+    st_no_sensor: "No surplus sensor set",
+    st_sensor_unavailable: "Sensor unavailable",
+    st_charger_unavailable: "Charger not connected",
+    st_no_car: "No car connected",
+    st_not_ready: "Car not ready",
+    st_low_surplus: "Surplus too low",
+    st_starting_soon: "Starting in",
+    st_charging: "Charging on surplus",
+    st_stopping_soon: "Stopping in",
+    st_cooldown: "Waiting before next change",
+    editor_solar: "Show solar surplus",
     editor_name: "Name (optional)",
     editor_prefix: "Entity prefix (sensor.<prefix>_status ...)",
     editor_controls: "Show controls",
@@ -54,7 +72,7 @@ const STRINGS = {
     power: "Putere",
     current: "Curent",
     voltage: "Tensiune",
-    session: "Sesiunea curentă",
+    session: "Sesiune",
     today: "Azi",
     total: "Total",
     temperature: "Temperatură",
@@ -64,6 +82,24 @@ const STRINGS = {
     plugged: "Mașină conectată",
     unplugged: "Fără mașină",
     ev_hint: "Conectează mașina pentru a începe",
+    connect_car: "Conectează mașina",
+    solar: "Surplus solar",
+    solar_adjust: "Reglează curentul",
+    solar_auto: "Pornire / oprire",
+    solar_offset: "Offset",
+    solar_available: "disponibil",
+    st_off: "Oprit",
+    st_no_sensor: "Senzor de surplus nesetat",
+    st_sensor_unavailable: "Senzor indisponibil",
+    st_charger_unavailable: "Stație neconectată",
+    st_no_car: "Nicio mașină conectată",
+    st_not_ready: "Mașina nu e gata",
+    st_low_surplus: "Surplus prea mic",
+    st_starting_soon: "Pornește în",
+    st_charging: "Încarcă din surplus",
+    st_stopping_soon: "Se oprește în",
+    st_cooldown: "Așteaptă următoarea schimbare",
+    editor_solar: "Arată surplusul solar",
     editor_name: "Nume (opțional)",
     editor_prefix: "Prefix entități (sensor.<prefix>_status ...)",
     editor_controls: "Arată controalele",
@@ -99,8 +135,15 @@ const DEFAULT_ENTITIES = {
   max_current: "number.{p}_set_maximal_current",
   switch: "switch.{p}_charging",
   plugged: "binary_sensor.{p}_vehicle_connected",
+  surplus_status: "sensor.{p}_surplus_status",
+  surplus_available: "sensor.{p}_surplus_available",
+  surplus_adjust: "switch.{p}_surplus_adjust_current",
+  surplus_auto: "switch.{p}_surplus_start_stop",
+  surplus_offset: "number.{p}_surplus_offset",
 };
 
+const ICON_SUN =
+  "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z";
 const ICON_PLUG =
   "M16,7V3H14V7H10V3H8V7C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z";
 const ICON_BOLT = "M11,15H6L13,1V9H18L11,23V15Z";
@@ -220,8 +263,27 @@ const STYLE = `
     background: linear-gradient(100deg, transparent, rgba(255,255,255,.28), transparent);
   }
   .live .go.stop::after { animation: sheen 3.2s ease-in-out infinite; }
+  .solar { margin-top: 14px; padding: 12px; border-radius: 16px;
+    background: color-mix(in srgb, #fbbf24 8%, transparent);
+    border: 1px solid color-mix(in srgb, #fbbf24 22%, transparent); display: grid; gap: 10px; }
+  .solar .top { display: flex; align-items: center; gap: 8px; }
+  .solar .top svg { width: 20px; height: 20px; fill: #fbbf24; flex: none; }
+  .solar.on .top svg { animation: spin 14s linear infinite; }
+  .solar .top b { font-size: 13px; color: var(--primary-text-color); }
+  .solar .top span { margin-left: auto; font-size: 12px; color: var(--secondary-text-color); text-align: right; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { flex: 1 1 120px; padding: 9px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    color: var(--secondary-text-color); background: transparent; border: 1px solid var(--divider-color);
+    transition: background .25s, color .25s, border-color .25s; }
+  .chip.on { color: #1f1300; background: #fbbf24; border-color: #fbbf24; }
+  .chip[disabled] { opacity: .4; cursor: default; }
+  .off-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--secondary-text-color); }
+  .off-row b { flex: 1; text-align: center; font-size: 15px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .off-row button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--divider-color); background: transparent;
+    color: var(--primary-text-color); cursor: pointer; font-size: 16px; }
   .offline { text-align: center; color: var(--secondary-text-color); font-size: 13px; margin-top: 6px; }
 
+  @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes flow { to { stroke-dashoffset: -72; } }
   @keyframes halo { 0% { opacity: .5; transform: scale(.86); } 100% { opacity: 0; transform: scale(1.14); } }
   @keyframes ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
@@ -265,10 +327,12 @@ class DuosidaCard extends HTMLElement {
       show_stats: true,
       show_total: true,
       show_temperature: true,
+      show_solar: true,
       entities: {},
       ...config,
     };
     this._built = false;
+    this._solarBuilt = false;
     if (this._hass) this._render();
   }
 
@@ -292,7 +356,13 @@ class DuosidaCard extends HTMLElement {
 
   _id(role) {
     const own = this._config.entities && this._config.entities[role];
-    return own || DEFAULT_ENTITIES[role].replace("{p}", this._config.prefix);
+    if (own) return own;
+    const p = this._config.prefix;
+    const plain = DEFAULT_ENTITIES[role].replace("{p}", p);
+    // entities created next to the device name: switch.duosida_charger_duosida_charging
+    const named = DEFAULT_ENTITIES[role].replace("{p}_", `${p}_charger_${p}_`);
+    if (this._hass && !this._hass.states[plain] && this._hass.states[named]) return named;
+    return plain;
   }
 
   _state(role) {
@@ -342,6 +412,7 @@ class DuosidaCard extends HTMLElement {
         </div>
         <div class="stats" id="stats"></div>
         <div class="controls" id="controls"></div>
+        <div class="solar" id="solar" style="display:none"></div>
       </ha-card>`;
     this.shadowRoot.getElementById("head").addEventListener("click", () => {
       this._fire("hass-more-info", { entityId: this._id("status") });
@@ -455,6 +526,72 @@ class DuosidaCard extends HTMLElement {
     }
 
     this._renderControls(offline, charging, waiting, isPlugged, maxA);
+    this._renderSolar();
+  }
+
+  _renderSolar() {
+    const el = this.shadowRoot.getElementById("solar");
+    const adj = this._state("surplus_adjust");
+    const auto = this._state("surplus_auto");
+    if (!this._config.show_solar || (!adj && !auto)) {
+      el.style.display = "none";
+      return;
+    }
+    el.style.display = "";
+    if (!this._solarBuilt) {
+      this._solarBuilt = true;
+      el.innerHTML = `
+        <div class="top"><svg viewBox="0 0 24 24"><path d="${ICON_SUN}"/></svg><b id="stitle"></b><span id="sstat"></span></div>
+        <div class="chips">
+          <button class="chip" id="cadj"></button><button class="chip" id="cauto"></button>
+        </div>
+        <div class="off-row"><span id="olbl"></span>
+          <button id="om" aria-label="-">&minus;</button><b id="oval"></b><button id="op" aria-label="+">+</button></div>`;
+      const toggle = (role) => () => {
+        const s = this._state(role);
+        if (s) this._hass.callService("switch", s.state === "on" ? "turn_off" : "turn_on", { entity_id: this._id(role) });
+      };
+      el.querySelector("#cadj").addEventListener("click", toggle("surplus_adjust"));
+      el.querySelector("#cauto").addEventListener("click", toggle("surplus_auto"));
+      const bump = (d) => () => {
+        const cur = this._num("surplus_offset") || 0;
+        this._offsetPending = (this._offsetPending ?? cur) + d;
+        this._paintOffset(this._offsetPending);
+        clearTimeout(this._offTimer);
+        this._offTimer = setTimeout(() => {
+          this._hass.callService("number", "set_value", { entity_id: this._id("surplus_offset"), value: this._offsetPending });
+          this._offsetPending = null;
+        }, 600);
+      };
+      el.querySelector("#om").addEventListener("click", bump(-100));
+      el.querySelector("#op").addEventListener("click", bump(100));
+    }
+    const root = this.shadowRoot;
+    const on = (adj && adj.state === "on") || (auto && auto.state === "on");
+    el.classList.toggle("on", !!on);
+    root.getElementById("stitle").textContent = this._t("solar");
+    const st = this._state("surplus_status");
+    let text = st ? this._t("st_" + st.state) : "";
+    if (st && (st.state === "starting_soon" || st.state === "stopping_soon") && st.attributes.seconds_left != null) {
+      text += ` ${st.attributes.seconds_left} s`;
+    }
+    const avail = this._num("surplus_available");
+    if (avail !== null && on) text += `${text ? " · " : ""}${fmt(avail / 1000, 2)} kW ${this._t("solar_available")}`;
+    root.getElementById("sstat").textContent = text;
+    const setChip = (id, state, label) => {
+      const c = root.getElementById(id);
+      c.textContent = label;
+      c.classList.toggle("on", !!state && state.state === "on");
+      c.disabled = !state || state.state === "unavailable";
+    };
+    setChip("cadj", adj, this._t("solar_adjust"));
+    setChip("cauto", auto, this._t("solar_auto"));
+    root.getElementById("olbl").textContent = this._t("solar_offset");
+    if (this._offsetPending == null) this._paintOffset(this._num("surplus_offset") || 0);
+  }
+
+  _paintOffset(v) {
+    this.shadowRoot.getElementById("oval").textContent = `${v > 0 ? "+" : ""}${fmt(v, 0)} W`;
   }
 
   _renderControls(offline, charging, waiting, isPlugged, maxA) {
@@ -471,9 +608,12 @@ class DuosidaCard extends HTMLElement {
     const canAmps = !!num && num.state !== "unavailable";
     const min = (num && Number(num.attributes.min)) || 6;
     const max = (num && Number(num.attributes.max)) || 32;
-    const label = this._t(running ? "stop" : "start");
+    const plugEntity = this._state("plugged");
+    const knownNoCar =
+      !!plugEntity && plugEntity.state === "off" && !running;
+    const label = this._t(running ? "stop" : knownNoCar ? "connect_car" : "start");
 
-    const layout = `${canAmps}|${canSwitch}|${min}|${max}`;
+    const layout = `${canAmps}|${min}|${max}`;
     if (layout !== this._controlsKey) {
       this._controlsKey = layout;
       el.innerHTML =
@@ -485,7 +625,7 @@ class DuosidaCard extends HTMLElement {
               <button class="step" id="plus" aria-label="+">+</button>
             </div>`
           : "") +
-        (canSwitch ? `<button class="go" id="go"></button>` : "");
+        `<button class="go" id="go"></button>`;
       const range = el.querySelector("#range");
       if (range) {
         range.addEventListener("input", () => {
@@ -517,7 +657,7 @@ class DuosidaCard extends HTMLElement {
     if (go) {
       go.textContent = label;
       go.classList.toggle("stop", running);
-      go.disabled = offline || !canSwitch;
+      go.disabled = offline || !canSwitch || knownNoCar;
     }
   }
 
@@ -586,12 +726,14 @@ class DuosidaCardEditor extends HTMLElement {
       { name: "show_stats", selector: { boolean: {} } },
       { name: "show_total", selector: { boolean: {} } },
       { name: "show_temperature", selector: { boolean: {} } },
+      { name: "show_solar", selector: { boolean: {} } },
     ];
     this._form.data = {
       show_controls: true,
       show_stats: true,
       show_total: true,
       show_temperature: true,
+      show_solar: true,
       ...this._config,
     };
   }

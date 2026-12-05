@@ -14,11 +14,22 @@ from .duosida_ev import (
 )
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.selector import (
+    BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -26,7 +37,26 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .const import CONF_DEVICE_ID, DOMAIN, NAME
+from .const import (
+    ADJUST_INTERVALS,
+    CONF_ADJUST_INTERVAL,
+    CONF_DEVICE_ID,
+    CONF_START_DELAY,
+    CONF_STOP_DELAY,
+    CONF_SURPLUS_ENTITY,
+    CONF_SURPLUS_INVERT,
+    CONF_SURPLUS_MAX_CURRENT,
+    CONF_SURPLUS_TYPE,
+    DEFAULT_ADJUST_INTERVAL,
+    DEFAULT_START_DELAY,
+    DEFAULT_STOP_DELAY,
+    DOMAIN,
+    MAX_CURRENT,
+    MIN_CURRENT,
+    NAME,
+    SURPLUS_EXCESS,
+    SURPLUS_GRID_EXPORT,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +68,12 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add a charger by its IP address, or pick one found on the network."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Options: the solar surplus sensor and its timings."""
+        return DuosidaOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize the flow."""
@@ -222,3 +258,66 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=self._host_schema(entry.data.get(CONF_HOST)),
             errors=errors,
         )
+
+
+class DuosidaOptionsFlow(OptionsFlow):
+    """Settings for charging from solar surplus."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pick the surplus sensor and how to read it."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        current = self.config_entry.options
+        seconds = NumberSelectorConfig(
+            min=0, max=3600, step=10, unit_of_measurement="s", mode=NumberSelectorMode.BOX
+        )
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_SURPLUS_ENTITY,
+                    description={"suggested_value": current.get(CONF_SURPLUS_ENTITY)},
+                ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+                vol.Required(
+                    CONF_SURPLUS_TYPE, default=current.get(CONF_SURPLUS_TYPE, SURPLUS_GRID_EXPORT)
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[SURPLUS_GRID_EXPORT, SURPLUS_EXCESS],
+                        translation_key="surplus_type",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_SURPLUS_INVERT, default=current.get(CONF_SURPLUS_INVERT, False)
+                ): BooleanSelector(),
+                vol.Required(
+                    CONF_ADJUST_INTERVAL,
+                    default=str(current.get(CONF_ADJUST_INTERVAL, DEFAULT_ADJUST_INTERVAL)),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(ADJUST_INTERVALS),
+                        translation_key="adjust_interval",
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_START_DELAY, default=current.get(CONF_START_DELAY, DEFAULT_START_DELAY)
+                ): NumberSelector(seconds),
+                vol.Required(
+                    CONF_STOP_DELAY, default=current.get(CONF_STOP_DELAY, DEFAULT_STOP_DELAY)
+                ): NumberSelector(seconds),
+                vol.Required(
+                    CONF_SURPLUS_MAX_CURRENT,
+                    default=current.get(CONF_SURPLUS_MAX_CURRENT, MAX_CURRENT),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=MIN_CURRENT,
+                        max=MAX_CURRENT,
+                        step=1,
+                        unit_of_measurement="A",
+                        mode=NumberSelectorMode.SLIDER,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

@@ -32,5 +32,64 @@
       "reauth_successful": "Intrarea folosește acum controlul local",
       "reconfigure_successful": "Adresa stației a fost actualizată"
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Încărcare din surplus solar",
+        "description": "Alege senzorul care raportează puterea de surplus (W sau kW). Apoi pornește „Duosida surplus adjust current” și/sau „Duosida surplus start stop” și folosește „Duosida surplus offset” ca să păstrezi o rezervă de putere.",
+        "data": {
+          "surplus_entity": "Senzor putere surplus",
+          "surplus_type": "Ce raportează senzorul",
+          "surplus_invert": "Inversează semnul (senzorul e negativ când exportă)",
+          "start_delay": "Pornește doar după ce surplusul a fost suficient timp de",
+          "stop_delay": "Oprește doar după ce surplusul a fost prea mic timp de",
+          "surplus_max_current": "Nu încărca niciodată peste (A)",
+          "adjust_interval": "Schimbă curentul la fiecare"
+        },
+        "data_description": {
+          "surplus_entity": "De exemplu senzorul de putere la rețea al invertorului sau al contorului inteligent. Lasă gol ca să dezactivezi încărcarea din surplus.",
+          "surplus_type": "Putere exportată: ce merge în rețea; consumul stației se adaugă înapoi cât timp încarcă. Putere liberă: este deja puterea pe care o poți folosi pentru încărcare.",
+          "start_delay": "Secunde. Evită pornirea la un nor trecător.",
+          "stop_delay": "Secunde. Evită oprirea la un nor trecător.",
+          "adjust_interval": "Cât de des poate fi schimbat curentul stației. „La schimbarea senzorului” urmărește fiecare citire nouă (niciodată mai rapid de 5 s)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "surplus_type": {
+      "options": {
+        "grid_export": "Putere exportată în rețea",
+        "excess": "Putere liberă disponibilă pentru încărcare"
+      }
+    },
+    "adjust_interval": {
+      "options": {
+        "15": "15 secunde",
+        "30": "30 secunde",
+        "60": "60 secunde",
+        "on_change": "La fiecare schimbare a senzorului"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "surplus_status": {
+        "state": {
+          "off": "Oprit",
+          "no_sensor": "Senzor de surplus nesetat",
+          "sensor_unavailable": "Senzor indisponibil",
+          "charger_unavailable": "Stație neconectată",
+          "no_car": "Nicio mașină conectată",
+          "not_ready": "Mașina nu e gata",
+          "low_surplus": "Surplus prea mic",
+          "starting_soon": "Pornește în curând",
+          "charging": "Încarcă din surplus",
+          "stopping_soon": "Se oprește în curând",
+          "cooldown": "Așteaptă înainte de următoarea schimbare"
+        }
+      }
+    }
   }
 }

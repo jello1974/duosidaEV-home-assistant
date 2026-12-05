@@ -47,6 +47,42 @@ SETTING_SWITCHES: tuple[DuosidaSettingSwitchDescription, ...] = (
 )
 
 
+class DuosidaSurplusSwitch(DuosidaEntity, SwitchEntity, RestoreEntity):
+    """Turns one part of the solar surplus charging on or off (kept across restarts)."""
+
+    _always_available = True
+
+    def __init__(self, coordinator: DuosidaCoordinator, suffix: str, icon: str, attr: str) -> None:
+        """Initialize the switch."""
+        super().__init__(coordinator, suffix)
+        self._attr_icon = icon
+        self._attr = attr
+
+    @property
+    def is_on(self) -> bool:
+        """Whether this part is enabled."""
+        return bool(getattr(self.coordinator.surplus, self._attr))
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the state from before the restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state == STATE_ON:
+            setattr(self.coordinator.surplus, self._attr, True)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable."""
+        setattr(self.coordinator.surplus, self._attr, True)
+        self.coordinator.surplus.settings_changed()
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable."""
+        setattr(self.coordinator.surplus, self._attr, False)
+        self.coordinator.surplus.settings_changed()
+        self.async_write_ha_state()
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: DuosidaConfigEntry,
@@ -57,6 +93,12 @@ async def async_setup_entry(
     async_add_entities(
         [
             DuosidaChargingSwitch(coordinator),
+            DuosidaSurplusSwitch(
+                coordinator, "surplus adjust current", "mdi:solar-power", "adjust_enabled"
+            ),
+            DuosidaSurplusSwitch(
+                coordinator, "surplus start stop", "mdi:solar-power-variant", "auto_enabled"
+            ),
             *(DuosidaSettingSwitch(coordinator, description) for description in SETTING_SWITCHES),
         ]
     )

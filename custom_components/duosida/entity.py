@@ -20,6 +20,8 @@ class DuosidaEntity(CoordinatorEntity[DuosidaCoordinator]):
     # Entities that show a live value are unavailable while no fresh status
     # has arrived; settings and commands only need the connection.
     _requires_status = False
+    # Settings kept in Home Assistant (not read from the charger) stay available.
+    _always_available = False
 
     def __init__(self, coordinator: DuosidaCoordinator, suffix: str) -> None:
         """Name the entity ``Duosida <suffix>``."""
@@ -48,6 +50,8 @@ class DuosidaEntity(CoordinatorEntity[DuosidaCoordinator]):
     @property
     def available(self) -> bool:
         """Available while the charger is connected (and, if needed, talking)."""
+        if self._always_available:
+            return True
         data = self.coordinator.data
         if not super().available or data is None or not data.connected:
             return False

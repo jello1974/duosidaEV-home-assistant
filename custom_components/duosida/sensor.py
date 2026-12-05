@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import StateType
 
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator, DuosidaData
 from .entity import DuosidaEntity
+from .surplus import STATUSES
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -170,7 +171,13 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     coordinator = entry.runtime_data
-    async_add_entities(DuosidaSensor(coordinator, description) for description in SENSORS)
+    async_add_entities(
+        [
+            *(DuosidaSensor(coordinator, description) for description in SENSORS),
+            DuosidaSurplusPower(coordinator),
+            DuosidaSurplusStatus(coordinator),
+        ]
+    )
 
 
 class DuosidaSensor(DuosidaEntity, SensorEntity):
@@ -193,3 +200,47 @@ class DuosidaSensor(DuosidaEntity, SensorEntity):
         if data is None or (self._requires_status and data.status is None):
             return None
         return self.entity_description.value_fn(self.coordinator, data)
+
+
+class DuosidaSurplusPower(DuosidaEntity, SensorEntity):
+    """Power available for charging after the offset (what the controller works with)."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_icon = "mdi:solar-power"
+    _always_available = True
+
+    def __init__(self, coordinator: DuosidaCoordinator) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, "surplus available")
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the available power, W."""
+        return self.coordinator.surplus.available_w
+
+
+class DuosidaSurplusStatus(DuosidaEntity, SensorEntity):
+    """What the surplus controller is doing right now."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STATUSES
+    _attr_translation_key = "surplus_status"
+    _attr_icon = "mdi:solar-panel"
+    _always_available = True
+
+    def __init__(self, coordinator: DuosidaCoordinator) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, "surplus status")
+
+    @property
+    def native_value(self) -> str:
+        """Return the controller status."""
+        return self.coordinator.surplus.status
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int | None]:
+        """Return the target current and any running countdown."""
+        surplus = self.coordinator.surplus
+        return {"target_current": surplus.target_amps, "seconds_left": surplus.seconds_left}
