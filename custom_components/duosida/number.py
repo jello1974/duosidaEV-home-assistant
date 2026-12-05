@@ -1,62 +1,46 @@
-"""Support for Duosida numbers."""
+"""Numbers for the Duosida charger."""
+
 from __future__ import annotations
 
-import logging
-
-from homeassistant.components.number import NumberEntity
+from homeassistant.components.number import NumberDeviceClass, NumberEntity
+from homeassistant.const import EntityCategory, UnitOfElectricCurrent
 from homeassistant.core import HomeAssistant
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import MAX_CURRENT, MIN_CURRENT
+from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
 from .entity import DuosidaEntity
-from .const import DOMAIN
-from .duosida import DUOSIDA_NUMBER_TYPES, DuosidaNumberEntityDescription
-from .coordinator import DeviceDataUpdateCoordinator
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities
+    hass: HomeAssistant,
+    entry: DuosidaConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the Duosida numbers from config entry."""
-    duosida_numbers: list[NumberEntity] = []
-
-    for description in DUOSIDA_NUMBER_TYPES:
-        coordinator: DeviceDataUpdateCoordinator = hass.data[DOMAIN][entry.unique_id][
-            description.coordinator
-        ]
-        duosida_numbers.append(DuosidaNumber(coordinator, description))
-
-    async_add_entities(duosida_numbers)
+    """Set up the numbers."""
+    async_add_entities([DuosidaMaxCurrent(entry.runtime_data)])
 
 
-class DuosidaNumber(DuosidaEntity, NumberEntity):
-    """Base class for specific duosida numbers"""
+class DuosidaMaxCurrent(DuosidaEntity, NumberEntity):
+    """Maximum charging current the charger allows, 6-32 A."""
 
-    def __init__(
-        self,
-        coordinator: DeviceDataUpdateCoordinator,
-        description: DuosidaNumberEntityDescription,
-    ) -> None:
-        super().__init__(coordinator, description)
+    _attr_icon = "mdi:transmission-tower"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_class = NumberDeviceClass.CURRENT
+    _attr_native_unit_of_measurement = UnitOfElectricCurrent.AMPERE
+    _attr_native_min_value = MIN_CURRENT
+    _attr_native_max_value = MAX_CURRENT
+    _attr_native_step = 1
+
+    def __init__(self, coordinator: DuosidaCoordinator) -> None:
+        """Initialize the number."""
+        super().__init__(coordinator, "set maximal current")
 
     @property
-    def name(self):
-        """Return the name of the entity"""
-        if self.entity_description.zone:
-            return f"{self.entity_description.name} {self.zone}"
-        return self.entity_description.name
+    def native_value(self) -> float | None:
+        """Return the current limit, once known."""
+        return self.coordinator.data.max_current
 
-    @property
-    def native_value(self):
-        """Return the current value"""
-        if self.entity_description.zone:
-            return getattr(self.device, self.entity_description.getter.__name__)(
-                self.zone
-            )
-        return getattr(self.device, self.entity_description.getter.__name__)()
-
-    async def async_set_native_value(self, value: float):
-        """Update the current value."""
-        await getattr(self.device, self.entity_description.setter.__name__)(value)
-        self.async_write_ha_state()
+    async def async_set_native_value(self, value: float) -> None:
+        """Set the limit."""
+        await self.coordinator.async_set_max_current(value)

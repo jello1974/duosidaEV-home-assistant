@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectare la stația Duosida",
+        "description": "Introdu adresa IP a stației sau alege una găsită în rețea. Stația acceptă o singură conexiune locală, așa că închide mai întâi aplicația Duosida locală (cea portocalie).",
+        "data": {
+          "host": "Adresă IP"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Trecere la control local",
+        "description": "Această intrare a fost creată de versiunea cloud a integrării. Introdu adresa IP a stației pentru a continua cu control local. Contul Duosida nu mai este folosit.",
+        "data": {
+          "host": "Adresă IP"
+        }
+      },
+      "reconfigure": {
+        "title": "Schimbă adresa stației",
+        "data": {
+          "host": "Adresă IP"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nu am putut contacta stația. Verifică adresa, închide aplicația Duosida locală (cea portocalie) și orice alt client conectat, apoi încearcă din nou.",
+      "wrong_device": "Adresa aparține altei stații.",
+      "unknown": "Eroare neașteptată"
+    },
+    "abort": {
+      "already_configured": "Această stație este deja configurată",
+      "reauth_successful": "Intrarea folosește acum controlul local",
+      "reconfigure_successful": "Adresa stației a fost actualizată"
+    }
+  }
+}

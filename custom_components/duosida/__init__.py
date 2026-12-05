@@ -1,46 +1,51 @@
-"""The Duosida D EV Charge (DS Charge APP) integration."""
+"""The Duosida EV Charger integration (local control)."""
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
+from .duosida_ev import DuosidaClient
 import voluptuous as vol
-import datetime as dt
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    ATTR_DEVICE_ID,
-    CONF_DEVICE,
-    CONF_PASSWORD,
-    CONF_SCAN_INTERVAL,
-    CONF_USERNAME,
-    Platform,
-)
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv, device_registry as dr
 
-from .const import (
-    COORDINATOR,
-    DEFAULT_SCAN_INTERVAL_SECONDS,
-    DOMAIN,
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import ATTR_DEVICE_ID, CONF_HOST, CONF_PORT, Platform
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    ServiceValidationError,
 )
-from .coordinator import DeviceDataUpdateCoordinator
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
-from .duosida import Duosida, DeviceAttribute
+from .const import DEFAULT_PORT, DOMAIN
+from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[str] = [
-    Platform.SENSOR,
-    Platform.SWITCH,
-    Platform.NUMBER,
+PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
 ]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD_URL = f"/{DOMAIN}/duosida-card.js"
+CARD_FILE = Path(__file__).parent / "frontend" / "duosida-card.js"
 
 SERVICE_SET_DEVICE_CHARGING_POWER = "set_device_charging_power"
 ATTR_VALUE = "value"
-
 SET_DEVICE_CHARGING_POWER_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_DEVICE_ID): cv.string,
@@ -49,87 +54,98 @@ SET_DEVICE_CHARGING_POWER_SCHEMA = vol.Schema(
 )
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    # Set up Duosida from a config entry.
-    duosida = Duosida()
-    try:
-        reponse = await duosida.async_connect(
-            entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
-        )
-        if not reponse:
-            _LOGGER.error(
-                "Failed to connect to Duosida with device: %s",
-                entry.data[CONF_DEVICE].get(DeviceAttribute.PILE_NAME),
-            )
-            raise ConfigEntryAuthFailed()
-    except Exception as error:
-        _LOGGER.exception("")
-        raise ConfigEntryNotReady() from error
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the service and serve the dashboard card."""
+    await _async_register_card(hass)
 
-    deviceid = entry.data[CONF_DEVICE].get(DeviceAttribute.ID)
-    device = await duosida.async_hello(deviceid)
-    if device is None:
-        return False
-    else:
-        device.config_attributes = await duosida.api.async_get_device_config(deviceid)
-        device.detail_attributes = await duosida.api.async_get_device_detail(deviceid)
-        if device.detail_attributes["txStop"] != "null":
-            device.consumption_sequence_last_changed_utc = dt.datetime.now(
-                dt.timezone.utc
-            ) - dt.timedelta(hours=1)
-
-    scan_interval_seconds = entry.options.get(
-        CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS
-    )
-    coordinator = DeviceDataUpdateCoordinator(
-        hass, device, scan_interval_seconds, COORDINATOR, device.async_update_state
-    )
-
-    hass.data.setdefault(DOMAIN, {}).setdefault(entry.unique_id, {COORDINATOR: {}})
-
-    hass.data[DOMAIN][entry.unique_id][COORDINATOR] = coordinator
-
-    await coordinator.async_config_entry_first_refresh()
-
-    ##hass.config_entries.async_setup_platforms(entry, PLATFORMS)
-
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    entry.async_on_unload(entry.add_update_listener(update_listener))
-
-    async def async_set_device_charging_power_service(service_call):
-        """Create service for device."""
-        device_id = service_call.data.get(ATTR_DEVICE_ID)
-        value = service_call.data.get(ATTR_VALUE)
-
-        device_registry = dr.async_get(hass)
-        device = device_registry.devices[device_id]
-
-        entry = hass.config_entries.async_get_entry(next(iter(device.config_entries)))
-        coordinator: DeviceDataUpdateCoordinator = hass.data[DOMAIN][entry.unique_id][
-            COORDINATOR
-        ]
-        await coordinator.device.set_device_max_current(value)
+    async def async_set_device_charging_power(call: ServiceCall) -> None:
+        device = dr.async_get(hass).async_get(call.data[ATTR_DEVICE_ID])
+        entry = None
+        if device is not None:
+            for entry_id in device.config_entries:
+                candidate = hass.config_entries.async_get_entry(entry_id)
+                if candidate is not None and candidate.domain == DOMAIN:
+                    entry = candidate
+                    break
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            raise ServiceValidationError("That device is not a loaded Duosida charger")
+        coordinator: DuosidaCoordinator = entry.runtime_data
+        await coordinator.async_set_max_current(call.data[ATTR_VALUE])
 
     hass.services.async_register(
         DOMAIN,
         SERVICE_SET_DEVICE_CHARGING_POWER,
-        async_set_device_charging_power_service,
+        async_set_device_charging_power,
         schema=SET_DEVICE_CHARGING_POWER_SCHEMA,
     )
     return True
 
 
-async def update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Update listener."""
-    await hass.config_entries.async_reload(entry.entry_id)
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve ``duosida-card`` and load it on every dashboard, no resource needed."""
+    if "http" not in hass.config.components:
+        return
+    version = (await async_get_integration(hass, DOMAIN)).version
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
+    )
+    if "frontend" in hass.config.components:
+        add_extra_js_url(hass, f"{CARD_URL}?v={version}")
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> bool:
+    """Connect to the charger and keep the session open."""
+    host = entry.data.get(CONF_HOST)
+    if not host:
+        # An entry made by the cloud version: ask for the charger's address.
+        raise ConfigEntryAuthFailed(
+            "This entry used the Duosida cloud; enter the charger's IP address to switch to "
+            "local control"
+        )
 
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.unique_id)
+    client = DuosidaClient(host, entry.data.get(CONF_PORT, DEFAULT_PORT))
+    coordinator = DuosidaCoordinator(hass, entry, client)
+    await coordinator.async_load_stored_data()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        await coordinator.async_shutdown()
+        raise
+    except Exception:
+        await coordinator.async_shutdown()
+        raise
 
-    return unload_ok
+    entry.runtime_data = coordinator
+    entry.async_on_unload(coordinator.async_shutdown)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _disable_orphaned_entities(hass, entry, coordinator)
+    return True
+
+
+@callback
+def _disable_orphaned_entities(
+    hass: HomeAssistant, entry: DuosidaConfigEntry, coordinator: DuosidaCoordinator
+) -> None:
+    """Disable entities of this entry that this build does not provide.
+
+    An entry moved over from the cloud version carries entities the local
+    protocol has no value for (station name, current2/3, Voltage2/3,
+    totalConsumption, levelDetection, display brightness). They would
+    sit there as "unavailable"; disabling them hides the noise and keeps their
+    history. Entities the user disabled are left as they are.
+    """
+    registry = er.async_get(hass)
+    for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if registry_entry.disabled_by is not None:
+            continue
+        if (registry_entry.domain, registry_entry.unique_id) in coordinator.provided:
+            continue
+        _LOGGER.info("Disabling %s: the local version does not provide it", registry_entry.entity_id)
+        registry.async_update_entity(
+            registry_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
+        )
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> bool:
+    """Unload the platforms; the session closes through the unload hook."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

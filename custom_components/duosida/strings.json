@@ -2,30 +2,35 @@
   "config": {
     "step": {
       "user": {
+        "title": "Connect to your Duosida charger",
+        "description": "Enter the IP address of the charger, or pick one found on your network. The charger accepts a single local connection, so close the Duosida local (orange) app first.",
         "data": {
-          "username": "[%key:common::config_flow::data::username%]",
-          "password": "[%key:common::config_flow::data::password%]"
+          "host": "IP address"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Switch to local control",
+        "description": "This entry was created by the cloud version of the integration. Enter the IP address of the charger to continue with local control. Your Duosida account is no longer used.",
+        "data": {
+          "host": "IP address"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the charger's address",
+        "data": {
+          "host": "IP address"
         }
       }
     },
     "error": {
-      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-      "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "cannot_connect": "Could not reach the charger. Check the address, close the Duosida local (orange) app and any other client that is connected, then try again.",
+      "wrong_device": "That address belongs to a different charger.",
+      "unknown": "Unexpected error"
     },
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
-      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]"
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Configure Duosida D EV Charger scan interval",
-        "data": {
-          "scan_interval": "Scan Interval (seconds)"
-        }
-      }
+      "already_configured": "This charger is already configured",
+      "reauth_successful": "The entry now uses local control",
+      "reconfigure_successful": "The charger's address was updated"
     }
   }
 }

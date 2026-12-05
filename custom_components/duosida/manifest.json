@@ -1,16 +1,23 @@
 {
   "domain": "duosida",
-  "name": "Duosida",
-  "version": "1.1.1",
+  "name": "Duosida EV Charger",
+  "after_dependencies": [
+    "frontend"
+  ],
+  "codeowners": [
+    "@jello1974"
+  ],
   "config_flow": true,
+  "dependencies": [
+    "http"
+  ],
   "documentation": "https://github.com/jello1974/duosidaEV-home-assistant",
+  "integration_type": "device",
+  "iot_class": "local_push",
   "issue_tracker": "https://github.com/jello1974/duosidaEV-home-assistant/issues",
+  "loggers": [
+    "custom_components.duosida.duosida_ev"
+  ],
   "requirements": [],
-  "ssdp": [],
-  "zeroconf": [],
-  "homekit": {},
-  "dependencies": [],
-  "codeowners": ["@jello1974"],
-  "iot_class": "cloud_polling",
-  "loggers": ["duosida"]
+  "version": "2.0.0"
 }

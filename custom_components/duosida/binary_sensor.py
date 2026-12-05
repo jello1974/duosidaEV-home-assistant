@@ -1,47 +1,39 @@
-"""Support for Duosida binary_sensors."""
+"""Binary sensors for the Duosida charger."""
+
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
     BinarySensorEntity,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
 from .entity import DuosidaEntity
-from .const import DOMAIN
-
-from .duosida import DUOSIDA_BINARY_SENSOR_TYPES, DuosidaBinarySensorEntityDescription
-from .coordinator import DeviceDataUpdateCoordinator
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities
+    hass: HomeAssistant,
+    entry: DuosidaConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the Duosida binary sensors from config entry."""
-    duosida_binary_sensors: list[DuosidaBinarySensor] = []
-    for description in DUOSIDA_BINARY_SENSOR_TYPES:
-        coordinator: DeviceDataUpdateCoordinator = hass.data[DOMAIN][entry.unique_id][
-            description.coordinator
-        ]
-        duosida_binary_sensors.append(DuosidaBinarySensor(coordinator, description))
-
-    async_add_entities(duosida_binary_sensors)
+    """Set up the binary sensors."""
+    async_add_entities([DuosidaVehicleConnected(entry.runtime_data)])
 
 
-class DuosidaBinarySensor(DuosidaEntity, BinarySensorEntity):
-    """Base class for specific duosida binary sensors"""
+class DuosidaVehicleConnected(DuosidaEntity, BinarySensorEntity):
+    """Whether a car is plugged in (from the control pilot voltage)."""
 
-    def __init__(
-        self,
-        coordinator: DeviceDataUpdateCoordinator,
-        description: DuosidaBinarySensorEntityDescription,
-    ) -> None:
-        super().__init__(coordinator, description)
+    _attr_device_class = BinarySensorDeviceClass.PLUG
+    _requires_status = True
+
+    def __init__(self, coordinator: DuosidaCoordinator) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(coordinator, "vehicle connected")
 
     @property
-    def is_on(self):
-        """Return True if the binary sensor is on."""
-        return getattr(self.device, self.entity_description.get_is_on.__name__)()
+    def is_on(self) -> bool | None:
+        """Return true if a vehicle is plugged in."""
+        status = self.coordinator.data.status
+        return status.vehicle_connected if status else None

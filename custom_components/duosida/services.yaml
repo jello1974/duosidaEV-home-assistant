@@ -1,17 +1,19 @@
 set_device_charging_power:
   name: Set device charging power
-  description: Duosida device property
+  description: >-
+    Set the maximum charging current (A) of a Duosida charger. Values are
+    clamped to 6-32 A.
   fields:
     device_id:
       name: Device
-      description: Duosida device on which to set item.
+      description: Duosida device on which to set the value.
       required: true
       selector:
         device:
           integration: duosida
     value:
       name: Value
-      description: Value of the setting.
+      description: Maximum charging current in amperes.
       required: true
       example: "16"
       selector:

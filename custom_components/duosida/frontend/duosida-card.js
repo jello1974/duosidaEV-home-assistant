@@ -1,0 +1,613 @@
+/*
+ * Duosida charger card for Home Assistant.
+ * Bundled with the Duosida integration and registered by it automatically.
+ * Plain web component, no dependencies. MIT licensed.
+ */
+
+const CARD_VERSION = "2.0.0";
+
+const STRINGS = {
+  en: {
+    Available: "Available",
+    Preparing: "Preparing",
+    Charging: "Charging",
+    SuspendedEVSE: "Paused by charger",
+    SuspendedEV: "Paused by car",
+    Finishing: "Finishing",
+    Reserved: "Reserved",
+    Unavailable: "Unavailable",
+    Faulted: "Fault",
+    unknown: "No data",
+    offline: "Charger offline",
+    power: "Power",
+    current: "Current",
+    voltage: "Voltage",
+    session: "This session",
+    today: "Today",
+    total: "Total",
+    temperature: "Temperature",
+    max_current: "Maximum current",
+    start: "Start charging",
+    stop: "Stop charging",
+    plugged: "Car connected",
+    unplugged: "No car",
+    ev_hint: "Plug in the car to begin",
+    editor_name: "Name (optional)",
+    editor_prefix: "Entity prefix (sensor.<prefix>_status ...)",
+    editor_controls: "Show controls",
+    editor_stats: "Show statistics",
+    editor_total: "Show total energy",
+    editor_temp: "Show temperature",
+  },
+  ro: {
+    Available: "Disponibilă",
+    Preparing: "Pregătire",
+    Charging: "Se încarcă",
+    SuspendedEVSE: "Oprită de stație",
+    SuspendedEV: "Oprită de mașină",
+    Finishing: "Se finalizează",
+    Reserved: "Rezervată",
+    Unavailable: "Indisponibilă",
+    Faulted: "Eroare",
+    unknown: "Fără date",
+    offline: "Stație offline",
+    power: "Putere",
+    current: "Curent",
+    voltage: "Tensiune",
+    session: "Sesiunea curentă",
+    today: "Azi",
+    total: "Total",
+    temperature: "Temperatură",
+    max_current: "Curent maxim",
+    start: "Pornește încărcarea",
+    stop: "Oprește încărcarea",
+    plugged: "Mașină conectată",
+    unplugged: "Fără mașină",
+    ev_hint: "Conectează mașina pentru a începe",
+    editor_name: "Nume (opțional)",
+    editor_prefix: "Prefix entități (sensor.<prefix>_status ...)",
+    editor_controls: "Arată controalele",
+    editor_stats: "Arată statisticile",
+    editor_total: "Arată energia totală",
+    editor_temp: "Arată temperatura",
+  },
+};
+
+// accent colours per charger state: [from, to, glow]
+const PALETTE = {
+  Charging: ["#22d3a0", "#38bdf8", "rgba(56,189,248,.45)"],
+  Preparing: ["#fbbf24", "#38bdf8", "rgba(251,191,36,.35)"],
+  Finishing: ["#a78bfa", "#38bdf8", "rgba(167,139,250,.35)"],
+  SuspendedEVSE: ["#fbbf24", "#f59e0b", "rgba(251,191,36,.35)"],
+  SuspendedEV: ["#fbbf24", "#f59e0b", "rgba(251,191,36,.35)"],
+  Reserved: ["#a78bfa", "#818cf8", "rgba(129,140,248,.3)"],
+  Available: ["#64748b", "#94a3b8", "rgba(148,163,184,.2)"],
+  Unavailable: ["#6b7280", "#6b7280", "rgba(107,114,128,.15)"],
+  Faulted: ["#f87171", "#ef4444", "rgba(248,113,113,.4)"],
+  unknown: ["#6b7280", "#6b7280", "rgba(107,114,128,.15)"],
+};
+
+const DEFAULT_ENTITIES = {
+  status: "sensor.{p}_status",
+  power: "sensor.{p}_power",
+  current: "sensor.{p}_current",
+  voltage: "sensor.{p}_voltage",
+  session: "sensor.{p}_accenergy2",
+  today: "sensor.{p}_todayconsumption",
+  total: "sensor.{p}_accenergy",
+  temperature: "sensor.{p}_station_temp",
+  max_current: "number.{p}_set_maximal_current",
+  switch: "switch.{p}_charging",
+  plugged: "binary_sensor.{p}_vehicle_connected",
+};
+
+const ICON_PLUG =
+  "M16,7V3H14V7H10V3H8V7C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z";
+const ICON_BOLT = "M11,15H6L13,1V9H18L11,23V15Z";
+const ICON_TEMP =
+  "M15,13V5A3,3 0 0,0 9,5V13A5,5 0 1,0 15,13M12,4A1,1 0 0,1 13,5V8H11V5A1,1 0 0,1 12,4Z";
+const ICON_SINE =
+  "M16.5,21C13.5,21 12.31,16.76 11.05,12.19C10.28,9.4 9.35,6 7.5,6C4.08,6 3.03,11.94 3,12H1C1.03,11.75 2.18,4 7.5,4C10.5,4 11.69,8.24 12.95,12.81C13.72,15.6 14.65,19 16.5,19C19.92,19 20.97,13.06 21,13H23C22.97,13.25 21.82,21 16.5,21Z";
+const ICON_CAR =
+  "M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z";
+
+const STYLE = `
+  :host { display: block; }
+  ha-card {
+    position: relative; overflow: hidden; padding: 16px 16px 18px;
+    background:
+      radial-gradient(120% 80% at 50% -10%, var(--glow, transparent), transparent 60%),
+      var(--ha-card-background, var(--card-background-color, #1c1c1c));
+    transition: background .8s ease;
+    --a: #64748b; --b: #94a3b8;
+  }
+  .head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 12px; flex: none;
+    display: grid; place-items: center; color: #fff;
+    background: linear-gradient(135deg, var(--a), var(--b));
+    box-shadow: 0 4px 14px var(--glow, transparent);
+    transition: background .6s, box-shadow .6s;
+  }
+  .logo svg { width: 22px; height: 22px; fill: currentColor; }
+  .title { flex: 1; min-width: 0; }
+  .title b { display: block; font-size: 16px; font-weight: 600; color: var(--primary-text-color); }
+  .title span { font-size: 12px; color: var(--secondary-text-color); display: flex; align-items: center; gap: 4px; }
+  .title span svg { width: 14px; height: 14px; fill: currentColor; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px;
+    border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    color: var(--a); background: color-mix(in srgb, var(--a) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--a) 35%, transparent);
+  }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--a); position: relative; }
+  .live .pill i::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--a);
+    animation: ping 1.6s cubic-bezier(0,0,.2,1) infinite;
+  }
+
+  .hero { position: relative; display: grid; place-items: center; margin: 6px 0 2px; }
+  svg.ring { width: min(100%, 250px); height: auto; overflow: visible; }
+  .track { fill: none; stroke: var(--divider-color, rgba(127,127,127,.25)); stroke-width: 12; opacity: .55; }
+  .arc {
+    fill: none; stroke: url(#g); stroke-width: 12; stroke-linecap: round;
+    transition: stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1);
+    filter: drop-shadow(0 0 7px var(--glow, transparent));
+  }
+  .flow {
+    fill: none; stroke: color-mix(in srgb, var(--b) 55%, var(--primary-text-color)); stroke-width: 2.5; stroke-linecap: round; opacity: 0;
+    stroke-dasharray: 2 16; transform-origin: 120px 120px;
+  }
+  .live .flow { opacity: .85; animation: flow 1.4s linear infinite; }
+  .halo { fill: none; stroke: url(#g); stroke-width: 1.5; opacity: 0; transform-origin: 120px 120px; }
+  .live .halo { animation: halo 2.8s ease-out infinite; }
+  .live .halo.h2 { animation-delay: 1.4s; }
+  .waiting .arc { animation: breathe 2.6s ease-in-out infinite; }
+  .core { position: absolute; text-align: center; line-height: 1; pointer-events: none; }
+  .core .val { font-size: 46px; font-weight: 700; letter-spacing: -1.5px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .core .unit { font-size: 14px; font-weight: 600; color: var(--secondary-text-color); margin-top: 6px; letter-spacing: 1px; }
+  .core .sub { max-width: 150px; font-size: 12px; color: var(--secondary-text-color); margin-top: 10px; display: flex; gap: 5px; justify-content: center; align-items: center; }
+  .core .sub svg { width: 15px; height: 15px; fill: var(--a); }
+  .live .core .sub svg.bolt { animation: zap 1.2s ease-in-out infinite; }
+
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tile {
+    flex: 1 1 100px; min-width: 0; padding: 10px 11px 9px; border-radius: 14px;
+    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary-text-color) 7%, transparent);
+  }
+  .tile label {
+    display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--secondary-text-color);
+    text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tile label svg { width: 13px; height: 13px; fill: var(--a); flex: none; }
+  .tile div { font-size: 17px; font-weight: 650; margin-top: 4px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tile small { font-size: 11px; font-weight: 500; color: var(--secondary-text-color); margin-left: 3px; }
+
+  .controls { margin-top: 14px; display: grid; gap: 12px; }
+  .amps { display: flex; align-items: center; gap: 10px; }
+  .amps .lbl { font-size: 12px; color: var(--secondary-text-color); min-width: 88px; }
+  .amps .lbl b { display: block; font-size: 17px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
+  .amps button.step {
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--divider-color);
+    background: transparent; color: var(--primary-text-color); font-size: 18px; cursor: pointer; flex: none;
+    transition: transform .15s, background .2s;
+  }
+  .amps button.step:active { transform: scale(.9); background: color-mix(in srgb, var(--a) 20%, transparent); }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; flex: 1; height: 6px; border-radius: 6px; outline: none; min-width: 0;
+    background: linear-gradient(90deg, var(--a), var(--b)) 0 / var(--fill, 50%) 100% no-repeat, var(--divider-color);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+    border: 3px solid var(--a); box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--a); cursor: pointer;
+  }
+  .go {
+    position: relative; overflow: hidden; border: 0; border-radius: 16px; padding: 14px;
+    font-size: 15px; font-weight: 650; color: #fff; cursor: pointer; letter-spacing: .2px;
+    background: linear-gradient(135deg, var(--a), var(--b));
+    box-shadow: 0 6px 18px var(--glow, transparent);
+    transition: transform .15s, box-shadow .3s, opacity .3s;
+  }
+  .go:active { transform: scale(.98); }
+  .go[disabled] { opacity: .45; cursor: default; box-shadow: none; }
+  .go.stop { background: linear-gradient(135deg, #f87171, #ef4444); box-shadow: 0 6px 18px rgba(239,68,68,.35); }
+  .go::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,.28), transparent);
+  }
+  .live .go.stop::after { animation: sheen 3.2s ease-in-out infinite; }
+  .offline { text-align: center; color: var(--secondary-text-color); font-size: 13px; margin-top: 6px; }
+
+  @keyframes flow { to { stroke-dashoffset: -72; } }
+  @keyframes halo { 0% { opacity: .5; transform: scale(.86); } 100% { opacity: 0; transform: scale(1.14); } }
+  @keyframes ping { 75%, 100% { transform: scale(2.6); opacity: 0; } }
+  @keyframes zap { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  @keyframes sheen { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+`;
+
+function fmt(n, digits) {
+  return Number(n).toLocaleString(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
+class DuosidaCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = null;
+    this._hass = null;
+    this._drag = false;
+    this._built = false;
+  }
+
+  static getConfigElement() {
+    return document.createElement("duosida-card-editor");
+  }
+
+  static getStubConfig() {
+    return { type: "custom:duosida-card", prefix: "duosida" };
+  }
+
+  setConfig(config) {
+    this._config = {
+      prefix: "duosida",
+      show_controls: true,
+      show_stats: true,
+      show_total: true,
+      show_temperature: true,
+      entities: {},
+      ...config,
+    };
+    this._built = false;
+    if (this._hass) this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._config) this._render();
+  }
+
+  getCardSize() {
+    return this._config && this._config.show_controls ? 7 : 5;
+  }
+
+  getGridOptions() {
+    return { columns: 6, min_columns: 4, rows: "auto" };
+  }
+
+  _t(key) {
+    const lang = ((this._hass && this._hass.language) || "en").slice(0, 2);
+    return (STRINGS[lang] || STRINGS.en)[key] || STRINGS.en[key] || key;
+  }
+
+  _id(role) {
+    const own = this._config.entities && this._config.entities[role];
+    return own || DEFAULT_ENTITIES[role].replace("{p}", this._config.prefix);
+  }
+
+  _state(role) {
+    return this._hass.states[this._id(role)];
+  }
+
+  _num(role) {
+    const s = this._state(role);
+    if (!s || s.state === "unavailable" || s.state === "unknown") return null;
+    const v = Number(s.state);
+    return Number.isFinite(v) ? v : null;
+  }
+
+  _fire(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+  }
+
+  _build() {
+    this.shadowRoot.innerHTML = `
+      <style>${STYLE}</style>
+      <ha-card>
+        <div class="head" id="head">
+          <div class="logo"><svg viewBox="0 0 24 24"><path d="${ICON_PLUG}"/></svg></div>
+          <div class="title"><b id="name"></b><span id="plug"></span></div>
+          <div class="pill"><i></i><em id="pilltxt" style="font-style:normal"></em></div>
+        </div>
+        <div class="hero">
+          <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                <stop id="g0" offset="0" stop-color="#64748b"/>
+                <stop id="g1" offset="1" stop-color="#94a3b8"/>
+              </linearGradient>
+            </defs>
+            <circle class="halo" cx="120" cy="120" r="104"/>
+            <circle class="halo h2" cx="120" cy="120" r="104"/>
+            <circle class="track" cx="120" cy="120" r="104"/>
+            <circle class="arc" id="arc" cx="120" cy="120" r="104"
+              transform="rotate(-90 120 120)" stroke-dasharray="653.45" stroke-dashoffset="653.45"/>
+            <circle class="flow" cx="120" cy="120" r="88"/>
+          </svg>
+          <div class="core">
+            <div class="val" id="val">--</div>
+            <div class="unit" id="unit">kW</div>
+            <div class="sub" id="sub"></div>
+          </div>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="controls" id="controls"></div>
+      </ha-card>`;
+    this.shadowRoot.getElementById("head").addEventListener("click", () => {
+      this._fire("hass-more-info", { entityId: this._id("status") });
+    });
+    this._built = true;
+    this._statsKey = null;
+    this._controlsKey = null;
+  }
+
+  _render() {
+    if (!this._built) this._build();
+    const root = this.shadowRoot;
+    const card = root.querySelector("ha-card");
+    const cfg = this._config;
+
+    const statusObj = this._state("status");
+    const raw = statusObj ? statusObj.state : "unknown";
+    const offline = !statusObj || raw === "unavailable";
+    const key = offline ? "unknown" : PALETTE[raw] ? raw : "unknown";
+    const [a, b, glow] = PALETTE[key];
+    card.style.setProperty("--a", a);
+    card.style.setProperty("--b", b);
+    card.style.setProperty("--glow", glow);
+    root.getElementById("g0").setAttribute("stop-color", a);
+    root.getElementById("g1").setAttribute("stop-color", b);
+
+    const charging = key === "Charging";
+    const waiting = key === "SuspendedEV" || key === "SuspendedEVSE" || key === "Preparing";
+    card.classList.toggle("live", charging);
+    card.classList.toggle("waiting", waiting);
+
+    // header
+    root.getElementById("name").textContent = cfg.name || "Duosida";
+    root.getElementById("pilltxt").textContent = offline
+      ? this._t("offline")
+      : this._t(raw === "unknown" ? "unknown" : raw);
+    const plugged = this._state("plugged");
+    const isPlugged = plugged && plugged.state === "on";
+    const plugEl = root.getElementById("plug");
+    if (plugged && plugged.state !== "unavailable") {
+      plugEl.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON_CAR}"/></svg>${this._t(
+        isPlugged ? "plugged" : "unplugged"
+      )}`;
+    } else {
+      plugEl.textContent = "";
+    }
+
+    // gauge
+    const powerObj = this._state("power");
+    let watts = this._num("power");
+    if (watts !== null && powerObj && powerObj.attributes.unit_of_measurement === "kW") {
+      watts *= 1000;
+    }
+    const maxA = this._num("max_current") || 32;
+    const volts = this._num("voltage") || 230;
+    const ceiling = Math.max(maxA * volts, 1);
+    const ratio = watts === null ? 0 : Math.max(0, Math.min(1, watts / ceiling));
+    const circumference = 653.45;
+    const shown = charging ? ratio : waiting ? 0.04 : 0;
+    root.getElementById("arc").setAttribute("stroke-dashoffset", String(circumference * (1 - shown)));
+    const val = root.getElementById("val");
+    const unit = root.getElementById("unit");
+    const sub = root.getElementById("sub");
+    if (offline || watts === null) {
+      val.textContent = "--";
+      unit.textContent = "kW";
+      sub.textContent = "";
+    } else {
+      val.textContent = fmt(watts / 1000, watts >= 10000 ? 1 : 2);
+      unit.textContent = "kW";
+      const bolt = `<svg class="bolt" viewBox="0 0 24 24"><path d="${ICON_BOLT}"/></svg>`;
+      const amps = this._num("current");
+      sub.innerHTML =
+        charging && amps !== null
+          ? `${bolt}${fmt(amps, 1)} A`
+          : !isPlugged && key === "Available"
+          ? this._t("ev_hint")
+          : "";
+    }
+
+    // statistics tiles (rebuilt only when the set changes)
+    const tiles = [];
+    const addTile = (role, label, icon, digits, unitText, scale = 1) => {
+      const v = this._num(role);
+      tiles.push({
+        label,
+        icon,
+        text: v === null ? "--" : fmt(v * scale, digits),
+        unit: v === null ? "" : unitText,
+      });
+    };
+    if (cfg.show_stats) {
+      addTile("voltage", this._t("voltage"), ICON_SINE, 0, "V");
+      addTile("session", this._t("session"), ICON_BOLT, 2, "kWh");
+      addTile("today", this._t("today"), ICON_BOLT, 2, "kWh");
+      if (cfg.show_total) addTile("total", this._t("total"), ICON_BOLT, 1, "kWh");
+      if (cfg.show_temperature) addTile("temperature", this._t("temperature"), ICON_TEMP, 0, "°C");
+    }
+    const statsEl = root.getElementById("stats");
+    statsEl.style.display = tiles.length ? "" : "none";
+    const statsKey = JSON.stringify(tiles);
+    if (statsKey !== this._statsKey) {
+      this._statsKey = statsKey;
+      statsEl.innerHTML = tiles
+        .map(
+          (t) =>
+            `<div class="tile"><label><svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>${t.label}</label>` +
+            `<div>${t.text}<small>${t.unit}</small></div></div>`
+        )
+        .join("");
+    }
+
+    this._renderControls(offline, charging, waiting, isPlugged, maxA);
+  }
+
+  _renderControls(offline, charging, waiting, isPlugged, maxA) {
+    const el = this.shadowRoot.getElementById("controls");
+    if (!this._config.show_controls) {
+      el.style.display = "none";
+      return;
+    }
+    el.style.display = "";
+    const sw = this._state("switch");
+    const num = this._state("max_current");
+    const running = sw ? sw.state === "on" : false;
+    const canSwitch = !!sw && sw.state !== "unavailable";
+    const canAmps = !!num && num.state !== "unavailable";
+    const min = (num && Number(num.attributes.min)) || 6;
+    const max = (num && Number(num.attributes.max)) || 32;
+    const label = this._t(running ? "stop" : "start");
+
+    const layout = `${canAmps}|${canSwitch}|${min}|${max}`;
+    if (layout !== this._controlsKey) {
+      this._controlsKey = layout;
+      el.innerHTML =
+        (canAmps
+          ? `<div class="amps">
+              <div class="lbl">${this._t("max_current")}<b id="ampval"></b></div>
+              <button class="step" id="minus" aria-label="-">&minus;</button>
+              <input type="range" id="range" min="${min}" max="${max}" step="1">
+              <button class="step" id="plus" aria-label="+">+</button>
+            </div>`
+          : "") +
+        (canSwitch ? `<button class="go" id="go"></button>` : "");
+      const range = el.querySelector("#range");
+      if (range) {
+        range.addEventListener("input", () => {
+          this._drag = true;
+          this._paintAmps(Number(range.value), min, max);
+        });
+        range.addEventListener("change", () => {
+          this._drag = false;
+          this._setAmps(Number(range.value));
+        });
+        el.querySelector("#minus").addEventListener("click", () => this._stepAmps(-1, min, max));
+        el.querySelector("#plus").addEventListener("click", () => this._stepAmps(1, min, max));
+      }
+      const go = el.querySelector("#go");
+      if (go) {
+        go.addEventListener("click", () => {
+          const s = this._state("switch");
+          this._hass.callService("switch", s && s.state === "on" ? "turn_off" : "turn_on", {
+            entity_id: this._id("switch"),
+          });
+        });
+      }
+    }
+    if (canAmps && !this._drag) {
+      const current = Number(num.state);
+      this._paintAmps(Number.isFinite(current) ? current : maxA, min, max);
+    }
+    const go = el.querySelector("#go");
+    if (go) {
+      go.textContent = label;
+      go.classList.toggle("stop", running);
+      go.disabled = offline || !canSwitch;
+    }
+  }
+
+  _paintAmps(value, min, max) {
+    const root = this.shadowRoot;
+    const range = root.getElementById("range");
+    if (!range) return;
+    range.value = String(value);
+    range.style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
+    root.getElementById("ampval").textContent = `${value} A`;
+  }
+
+  _stepAmps(delta, min, max) {
+    const range = this.shadowRoot.getElementById("range");
+    const next = Math.max(min, Math.min(max, Number(range.value) + delta));
+    this._paintAmps(next, min, max);
+    clearTimeout(this._stepTimer);
+    this._stepTimer = setTimeout(() => this._setAmps(next), 500);
+  }
+
+  _setAmps(value) {
+    this._hass.callService("number", "set_value", {
+      entity_id: this._id("max_current"),
+      value,
+    });
+  }
+}
+
+class DuosidaCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { prefix: "duosida", ...config };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+  }
+
+  _t(key) {
+    const lang = ((this._hass && this._hass.language) || "en").slice(0, 2);
+    return (STRINGS[lang] || STRINGS.en)[key] || STRINGS.en[key] || key;
+  }
+
+  _render() {
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (schema) => this._t(`editor_${schema.name.replace("show_", "")}`);
+      this._form.addEventListener("value-changed", (ev) => {
+        this._config = { ...this._config, ...ev.detail.value };
+        this.dispatchEvent(
+          new CustomEvent("config-changed", {
+            detail: { config: this._config },
+            bubbles: true,
+            composed: true,
+          })
+        );
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = [
+      { name: "name", selector: { text: {} } },
+      { name: "prefix", selector: { text: {} } },
+      { name: "show_controls", selector: { boolean: {} } },
+      { name: "show_stats", selector: { boolean: {} } },
+      { name: "show_total", selector: { boolean: {} } },
+      { name: "show_temperature", selector: { boolean: {} } },
+    ];
+    this._form.data = {
+      show_controls: true,
+      show_stats: true,
+      show_total: true,
+      show_temperature: true,
+      ...this._config,
+    };
+  }
+}
+
+if (!customElements.get("duosida-card")) {
+  customElements.define("duosida-card", DuosidaCard);
+  customElements.define("duosida-card-editor", DuosidaCardEditor);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "duosida-card",
+    name: "Duosida EV Charger",
+    description: "Animated card for the Duosida local integration.",
+    preview: true,
+    documentationURL: "https://github.com/jello1974/duosidaEV-home-assistant",
+  });
+  // eslint-disable-next-line no-console
+  console.info(`%c DUOSIDA-CARD %c ${CARD_VERSION} `, "background:#22d3a0;color:#000", "");
+}

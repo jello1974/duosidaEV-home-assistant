@@ -1,48 +1,54 @@
-"""Entity object for shared properties of Duosida entities."""
+"""Base entity shared by all Duosida entities."""
+
 from __future__ import annotations
 
-import logging
-
-from abc import ABC
-
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .duosida import DuosidaBaseEntityDescription
-from .coordinator import DeviceDataUpdateCoordinator
-
-_LOGGER = logging.getLogger(__name__)
+from .const import DOMAIN, NAME
+from .coordinator import DuosidaCoordinator
 
 
-class DuosidaEntity(CoordinatorEntity, ABC):
-    """Generic Duosida entity (base class)"""
+class DuosidaEntity(CoordinatorEntity[DuosidaCoordinator]):
+    """Entity named like the cloud version's ("Duosida status", ...).
 
-    def __init__(
-        self,
-        coordinator: DeviceDataUpdateCoordinator,
-        description: DuosidaBaseEntityDescription,
-        zone: int | None = None,
-    ) -> None:
-        """Initialize the entity."""
+    Names and unique ids follow the old scheme on purpose: automations,
+    dashboards and history keep working after the switch to local control.
+    """
+
+    _attr_has_entity_name = False
+    # Entities that show a live value are unavailable while no fresh status
+    # has arrived; settings and commands only need the connection.
+    _requires_status = False
+
+    def __init__(self, coordinator: DuosidaCoordinator, suffix: str) -> None:
+        """Name the entity ``Duosida <suffix>``."""
         super().__init__(coordinator)
+        self._attr_name = f"{NAME} {suffix}"
+        self._attr_unique_id = f"{coordinator.device_id}-{self._attr_name}"
 
-        self.device = coordinator.device
-        self.entity_description: DuosidaBaseEntityDescription = description
-        self.zone = zone
+    async def async_added_to_hass(self) -> None:
+        """Record that this build provides the entity (see ``__init__``)."""
+        await super().async_added_to_hass()
+        self.coordinator.provided.add((self.platform.domain, self.unique_id))
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Return device specific attributes."""
+        """Describe the charger."""
+        info = self.coordinator.client.info
         return DeviceInfo(
-            identifiers={(DOMAIN, self.device.get_serial_number())},
-            manufacturer=DOMAIN,
-            name=self.device.get_device_name(),
-            sw_version=self.device.get_firmware_version(),
-            model=self.device.get_device_model(),
+            identifiers={(DOMAIN, self.coordinator.device_id)},
+            manufacturer=(info.manufacturer if info and info.manufacturer else NAME),
+            model=(info.model or None) if info else None,
+            name=f"{NAME} charger",
+            serial_number=self.coordinator.device_id,
+            sw_version=(info.firmware or None) if info else None,
         )
 
     @property
-    def unique_id(self):
-        """Return the unique id."""
-        return f"{self.device.id}-{self.name}"
+    def available(self) -> bool:
+        """Available while the charger is connected (and, if needed, talking)."""
+        data = self.coordinator.data
+        if not super().available or data is None or not data.connected:
+            return False
+        return not self._requires_status or data.status is not None
