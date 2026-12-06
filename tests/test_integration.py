@@ -379,16 +379,52 @@ async def test_unload_closes_the_session(
     assert charger.closures == ["eof"]
 
 
-async def test_unreachable_charger_retries_setup(hass: HomeAssistant) -> None:
-    """A charger that cannot be reached makes the entry retry, not fail."""
+async def test_unreachable_charger_keeps_the_entry_loaded(
+    hass: HomeAssistant, socket_enabled: None
+) -> None:
+    """An unreachable charger must not make Home Assistant retry the setup in seconds.
+
+    The entry loads with unavailable entities; the coordinator reconnects on its
+    own, slower schedule (a busy charger stays busy while it is being hammered).
+    """
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=DEVICE_ID,
         data={"host": "127.0.0.1", "port": 1, "device_id": DEVICE_ID},
     )
     entry.add_to_hass(hass)
-    assert not await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert state(hass, "sensor.duosida_status") == "unavailable"
+    assert entry.runtime_data._next_attempt > 0
+
+
+async def test_reload_waits_before_reconnecting(
+    hass: HomeAssistant, entry: MockConfigEntry, charger: FakeCharger
+) -> None:
+    """After our session is closed the slot is given time to free up."""
+    await setup_entry(hass, entry, charger, "status_available")
+    assert state(hass, "sensor.duosida_status") == "Available"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    charger.after_boot = (MESSAGES["status_available"],)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert state(hass, "sensor.duosida_status") == "unavailable"
+
+
+async def test_options_change_does_not_reload(
+    hass: HomeAssistant, entry: MockConfigEntry, charger: FakeCharger
+) -> None:
+    """Saving the surplus options keeps the charger's session."""
+    await setup_entry(hass, entry, charger, "status_available")
+    runtime = entry.runtime_data
+    hass.config_entries.async_update_entry(entry, options={"surplus_entity": "sensor.x"})
+    await hass.async_block_till_done()
+    assert entry.runtime_data is runtime
+    assert runtime.surplus.entity_id == "sensor.x"
+    assert state(hass, "sensor.duosida_status") == "Available"
 
 
 async def test_today_energy_follows_the_register(

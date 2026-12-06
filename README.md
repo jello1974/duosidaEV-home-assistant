@@ -24,7 +24,11 @@ The charger accepts a **single** local session. While Home Assistant is
 connected, the orange app (or any other client, such as the `duosida` command
 line tool) cannot connect, and the other way around. Close them before adding
 the charger. After a dropped connection the charger keeps its slot busy for
-about 30 s, so the integration waits before it reconnects.
+about 30 s, so the integration waits before it reconnects (also after a reload
+or an update of the integration). If the log says *charger did not identify
+itself*, another client still holds the slot: close the orange app and wait a
+few minutes; the integration keeps trying on its own. If it never recovers,
+restart the charger once (power cycle).
 
 ## Install
 

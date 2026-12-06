@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1
+- Saving the options no longer reloads the integration: a reload closed the charger's only local session, and the charger then refused the new one ("charger did not identify itself") until it was restarted.
+- An unreachable charger no longer makes Home Assistant retry the setup after 5, 10, 20 s; the entry stays loaded (entities unavailable) and reconnects on its own slower schedule.
+- After the integration closes its session (reload, update), it waits 30 s before reconnecting.
+- Handshake timeout raised from 5 to 10 s.
+
 ## 2.1.0
 - Choose how often the current is changed: 15 / 30 / 60 s or on every sensor change.
 - Restart after its own stop also from the "Suspended" state.

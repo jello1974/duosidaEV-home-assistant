@@ -19,6 +19,16 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> Generat
     yield
 
 
+@pytest.fixture(autouse=True)
+def forget_closed_sessions() -> Generator[None]:
+    """Each test starts as if no session had just been closed."""
+    from custom_components.duosida import coordinator
+
+    coordinator._CLOSED_AT.clear()
+    yield
+    coordinator._CLOSED_AT.clear()
+
+
 @pytest.fixture
 async def charger(socket_enabled: None) -> AsyncGenerator[FakeCharger]:
     """A fake charger listening on a random local port (loopback only)."""

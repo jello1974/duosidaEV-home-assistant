@@ -115,7 +115,29 @@ class SurplusController:
         self.hass = hass
         self._entry = entry
         self._coordinator = coordinator
-        options = entry.options
+        # Set by the entities (and restored by them after a restart).
+        self.adjust_enabled = False
+        self.auto_enabled = False
+        self.offset = 0.0
+        self._unsub: CALLBACK_TYPE | None = None
+        self._unsub_sensor: CALLBACK_TYPE | None = None
+        self._load_options(entry.options)
+
+        # What the sensors show.
+        self.status = STATUS_OFF
+        self.available_w: float | None = None
+        self.target_amps: int | None = None
+        self.seconds_left: int | None = None
+
+        self._samples: deque[tuple[float, float]] = deque()
+        self._start_since: float | None = None
+        self._low_since: float | None = None
+        self._cooldown_until = 0.0
+        self._last_write = -1000.0
+        self._stopped_by_us = False
+        self._busy = False
+
+    def _load_options(self, options: Any) -> None:
         self.entity_id: str | None = options.get(CONF_SURPLUS_ENTITY) or None
         self.kind: str = options.get(CONF_SURPLUS_TYPE, SURPLUS_GRID_EXPORT)
         self.invert: bool = bool(options.get(CONF_SURPLUS_INVERT, False))
@@ -125,17 +147,6 @@ class SurplusController:
             MIN_CURRENT, min(MAX_CURRENT, int(options.get(CONF_SURPLUS_MAX_CURRENT, MAX_CURRENT)))
         )
 
-        # Set by the entities (and restored by them after a restart).
-        self.adjust_enabled = False
-        self.auto_enabled = False
-        self.offset = 0.0
-
-        # What the sensors show.
-        self.status = STATUS_OFF
-        self.available_w: float | None = None
-        self.target_amps: int | None = None
-        self.seconds_left: int | None = None
-
         interval = str(options.get(CONF_ADJUST_INTERVAL, DEFAULT_ADJUST_INTERVAL))
         self.on_change = interval == ADJUST_ON_CHANGE
         # Minimum time between two changes of the charger's current, and the
@@ -143,20 +154,17 @@ class SurplusController:
         self.adjust_gap = float(ADJUST_FLOOR_SECONDS if self.on_change else interval)
         self.window = 0.0 if self.on_change else self.adjust_gap
 
-        self._samples: deque[tuple[float, float]] = deque()
-        self._unsub_sensor: CALLBACK_TYPE | None = None
-        self._start_since: float | None = None
-        self._low_since: float | None = None
-        self._cooldown_until = 0.0
-        self._last_write = -1000.0
-        self._stopped_by_us = False
-        self._unsub: CALLBACK_TYPE | None = None
-        self._busy = False
-
     # ------------------------------------------------------------- lifecycle
 
     def _now(self) -> float:
         return time.monotonic()
+
+    def apply_options(self, options: Any) -> None:
+        """Take new options without a reload; the charger's session stays open."""
+        self.async_stop()
+        self._load_options(options)
+        self.async_start()
+        self.settings_changed()
 
     def async_start(self) -> None:
         """Begin following the sensor."""

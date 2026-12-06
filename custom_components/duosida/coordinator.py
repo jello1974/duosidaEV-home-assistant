@@ -52,6 +52,11 @@ if TYPE_CHECKING:
 
 STORAGE_VERSION = 1
 
+# When each charger's session was last closed by this process. A charger keeps
+# its single slot busy for a while after a close, so a reload that reconnects
+# at once would be turned away (and a refused attempt can keep the slot busy).
+_CLOSED_AT: dict[str, float] = {}
+
 # States in which a charging session is under way, as the cloud version of the
 # integration defined them (it treated Available, SuspendedEV and Finished as
 # "not charging").
@@ -124,6 +129,10 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
 
         self._failures = 0
         self._next_attempt = 0.0
+        closed = _CLOSED_AT.get(client.host)
+        if closed is not None:
+            self._next_attempt = closed + RECONNECT_AFTER_DROP_SECONDS
+        self._outage_logged = False
         self._was_connected = False
         self._config_due = 0.0
         self._config_task: Any = None
@@ -150,6 +159,7 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
         await super().async_shutdown()
         self._remove_listener()
         await self.client.disconnect()
+        _CLOSED_AT[self.client.host] = time.monotonic()
         if self._day_baseline is not None:
             await self._store.async_save(self._store_data())
 
@@ -174,7 +184,18 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
     async def _async_update_data(self) -> DuosidaData:
         """Watchdog tick: make sure we are connected and have a status."""
         if not self.client.connected:
-            await self._async_connect()
+            try:
+                await self._async_connect()
+            except UpdateFailed as err:
+                # Stay loaded with unavailable entities and keep trying on our own
+                # schedule: failing the setup would make Home Assistant retry after
+                # 5, 10, 20 s, which keeps a busy charger busy.
+                if not self._outage_logged:
+                    _LOGGER.warning("%s; will keep trying", err)
+                    self._outage_logged = True
+                else:
+                    _LOGGER.debug("%s", err)
+                return self._snapshot()
         if self.client.status is None:
             try:
                 await self.client.wait_for_status(timeout=STATUS_WAIT_SECONDS)
@@ -201,6 +222,9 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
         self._failures = 0
         self._next_attempt = 0.0
         self._was_connected = True
+        if self._outage_logged:
+            _LOGGER.info("Reconnected to the charger at %s", self.client.host)
+        self._outage_logged = False
         # Settings may have changed while we were away (e.g. by the cloud app).
         self._config_due = 0.0
 

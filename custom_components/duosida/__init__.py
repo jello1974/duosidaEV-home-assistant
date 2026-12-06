@@ -13,11 +13,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_DEVICE_ID, CONF_HOST, CONF_PORT, Platform
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import (
-    ConfigEntryAuthFailed,
-    ConfigEntryNotReady,
-    ServiceValidationError,
-)
+from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -104,14 +100,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> b
             "local control"
         )
 
-    client = DuosidaClient(host, entry.data.get(CONF_PORT, DEFAULT_PORT))
+    # A charger that is slow to answer the handshake is not the same as one that
+    # is busy; give it a few seconds more than the library default.
+    client = DuosidaClient(host, entry.data.get(CONF_PORT, DEFAULT_PORT), timeout=10.0)
     coordinator = DuosidaCoordinator(hass, entry, client)
     await coordinator.async_load_stored_data()
     try:
-        await coordinator.async_config_entry_first_refresh()
-    except ConfigEntryNotReady:
-        await coordinator.async_shutdown()
-        raise
+        # Never raises for an unreachable charger: the entry loads and the
+        # coordinator reconnects patiently (see ``_async_update_data``).
+        await coordinator.async_refresh()
     except Exception:
         await coordinator.async_shutdown()
         raise
@@ -130,8 +127,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> b
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: DuosidaConfigEntry) -> None:
-    """Reload so the new surplus options take effect."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Apply new surplus options without reloading: a reload closes the charger's session."""
+    if entry.state is ConfigEntryState.LOADED:
+        entry.runtime_data.surplus.apply_options(entry.options)
 
 
 @callback
