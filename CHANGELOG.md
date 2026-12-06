@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.1.1
+- Card: `solar_style: compact` puts the two surplus switches as small round buttons in the header (sun = adjust current, power = start/stop).
 - Saving the options no longer reloads the integration: a reload closed the charger's only local session, and the charger then refused the new one ("charger did not identify itself") until it was restarted.
 - An unreachable charger no longer makes Home Assistant retry the setup after 5, 10, 20 s; the entry stays loaded (entities unavailable) and reconnects on its own slower schedule.
 - After the integration closes its session (reload, update), it waits 30 s before reconnecting.

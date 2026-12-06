@@ -50,6 +50,9 @@ const STRINGS = {
     st_stopping_soon: "Stopping in",
     st_cooldown: "Waiting before next change",
     editor_solar: "Show solar surplus",
+    editor_solar_style: "Solar surplus buttons",
+    style_full: "Full panel",
+    style_compact: "Two small buttons in the header",
     editor_name: "Name (optional)",
     editor_prefix: "Entity prefix (sensor.<prefix>_status ...)",
     editor_controls: "Show controls",
@@ -100,6 +103,9 @@ const STRINGS = {
     st_stopping_soon: "Se oprește în",
     st_cooldown: "Așteaptă următoarea schimbare",
     editor_solar: "Arată surplusul solar",
+    editor_solar_style: "Butoane surplus solar",
+    style_full: "Panou complet",
+    style_compact: "Două butoane mici în antet",
     editor_name: "Nume (opțional)",
     editor_prefix: "Prefix entități (sensor.<prefix>_status ...)",
     editor_controls: "Arată controalele",
@@ -142,6 +148,8 @@ const DEFAULT_ENTITIES = {
   surplus_offset: "number.{p}_surplus_offset",
 };
 
+const ICON_POWER =
+  "M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13";
 const ICON_SUN =
   "M12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,2L14.39,5.42C13.65,5.15 12.84,5 12,5C11.16,5 10.35,5.15 9.61,5.42L12,2M3.34,7L7.5,6.65C6.9,7.16 6.36,7.78 5.94,8.5C5.5,9.24 5.25,10 5.11,10.79L3.34,7M3.36,17L5.12,13.23C5.26,14 5.53,14.78 5.95,15.5C6.37,16.24 6.91,16.86 7.5,17.37L3.36,17M20.65,7L18.88,10.79C18.74,10 18.47,9.23 18.05,8.5C17.63,7.78 17.1,7.15 16.5,6.64L20.65,7M20.64,17L16.5,17.36C17.09,16.85 17.62,16.22 18.04,15.5C18.46,14.77 18.73,14 18.87,13.21L20.64,17M12,22L9.59,18.56C10.33,18.83 11.14,19 12,19C12.82,19 13.63,18.83 14.37,18.56L12,22Z";
 const ICON_PLUG =
@@ -177,6 +185,14 @@ const STYLE = `
   .title b { display: block; font-size: 16px; font-weight: 600; color: var(--primary-text-color); }
   .title span { font-size: 12px; color: var(--secondary-text-color); display: flex; align-items: center; gap: 4px; }
   .title span svg { width: 14px; height: 14px; fill: currentColor; }
+  .mini { display: none; gap: 6px; }
+  .mini.show { display: flex; }
+  .mbtn { width: 32px; height: 32px; border-radius: 50%; padding: 0; display: grid; place-items: center; cursor: pointer;
+    background: transparent; border: 1px solid var(--divider-color); color: var(--secondary-text-color);
+    transition: background .25s, color .25s, border-color .25s; }
+  .mbtn svg { width: 18px; height: 18px; fill: currentColor; }
+  .mbtn.on { background: #fbbf24; border-color: #fbbf24; color: #1f1300; }
+  .mbtn[disabled] { opacity: .4; cursor: default; }
   .pill {
     display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px;
     border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
@@ -333,6 +349,7 @@ class DuosidaCard extends HTMLElement {
     };
     this._built = false;
     this._solarBuilt = false;
+    this._miniBuilt = false;
     if (this._hass) this._render();
   }
 
@@ -387,6 +404,10 @@ class DuosidaCard extends HTMLElement {
         <div class="head" id="head">
           <div class="logo"><svg viewBox="0 0 24 24"><path d="${ICON_PLUG}"/></svg></div>
           <div class="title"><b id="name"></b><span id="plug"></span></div>
+          <div class="mini" id="mini">
+            <button class="mbtn" id="madj"><svg viewBox="0 0 24 24"><path d="${ICON_SUN}"/></svg></button>
+            <button class="mbtn" id="mauto"><svg viewBox="0 0 24 24"><path d="${ICON_POWER}"/></svg></button>
+          </div>
           <div class="pill"><i></i><em id="pilltxt" style="font-style:normal"></em></div>
         </div>
         <div class="hero">
@@ -533,7 +554,12 @@ class DuosidaCard extends HTMLElement {
     const el = this.shadowRoot.getElementById("solar");
     const adj = this._state("surplus_adjust");
     const auto = this._state("surplus_auto");
-    if (!this._config.show_solar || (!adj && !auto)) {
+    const mini = this.shadowRoot.getElementById("mini");
+    const compact = this._config.solar_style === "compact";
+    const visible = this._config.show_solar && (adj || auto);
+    mini.classList.toggle("show", !!(visible && compact));
+    if (visible && compact) this._renderMini(adj, auto);
+    if (!visible || compact) {
       el.style.display = "none";
       return;
     }
@@ -588,6 +614,29 @@ class DuosidaCard extends HTMLElement {
     setChip("cauto", auto, this._t("solar_auto"));
     root.getElementById("olbl").textContent = this._t("solar_offset");
     if (this._offsetPending == null) this._paintOffset(this._num("surplus_offset") || 0);
+  }
+
+  _renderMini(adj, auto) {
+    const root = this.shadowRoot;
+    if (!this._miniBuilt) {
+      this._miniBuilt = true;
+      const toggle = (role) => (ev) => {
+        ev.stopPropagation();
+        const st = this._state(role);
+        if (st) this._hass.callService("switch", st.state === "on" ? "turn_off" : "turn_on", { entity_id: this._id(role) });
+      };
+      root.getElementById("madj").addEventListener("click", toggle("surplus_adjust"));
+      root.getElementById("mauto").addEventListener("click", toggle("surplus_auto"));
+    }
+    const set = (id, st, label) => {
+      const b = root.getElementById(id);
+      b.classList.toggle("on", !!st && st.state === "on");
+      b.disabled = !st || st.state === "unavailable";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+    };
+    set("madj", adj, this._t("solar_adjust"));
+    set("mauto", auto, this._t("solar_auto"));
   }
 
   _paintOffset(v) {
@@ -727,6 +776,18 @@ class DuosidaCardEditor extends HTMLElement {
       { name: "show_total", selector: { boolean: {} } },
       { name: "show_temperature", selector: { boolean: {} } },
       { name: "show_solar", selector: { boolean: {} } },
+      {
+        name: "solar_style",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "full", label: this._t("style_full") },
+              { value: "compact", label: this._t("style_compact") },
+            ],
+          },
+        },
+      },
     ];
     this._form.data = {
       show_controls: true,
@@ -734,6 +795,7 @@ class DuosidaCardEditor extends HTMLElement {
       show_total: true,
       show_temperature: true,
       show_solar: true,
+      solar_style: "full",
       ...this._config,
     };
   }

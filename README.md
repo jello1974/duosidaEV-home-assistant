@@ -85,6 +85,7 @@ show_stats: true
 show_total: true
 show_temperature: true
 show_solar: true            # solar surplus switches, shown when they exist
+solar_style: full           # full = panel with offset; compact = two small buttons in the header
 ```
 
 <p align="center"><img src="docs/card-solar.png" alt="Card with solar surplus controls" width="300"> <img src="docs/card-animated.gif" alt="Charging animation" width="300"></p>
