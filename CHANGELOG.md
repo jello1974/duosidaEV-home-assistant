@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2.1.1
+- Card: optional solar production and house battery sensors shown as two small animated circles beside the charging ring (`solar_entity`, `solar_max`, `battery_entity`).
+- Card: narrow cards no longer overflow.
 - Card: `solar_style: compact` puts the two surplus switches as small round buttons in the header (sun = adjust current, power = start/stop).
 - Saving the options no longer reloads the integration: a reload closed the charger's only local session, and the charger then refused the new one ("charger did not identify itself") until it was restarted.
 - An unreachable charger no longer makes Home Assistant retry the setup after 5, 10, 20 s; the entry stays loaded (entities unavailable) and reconnects on its own slower schedule.

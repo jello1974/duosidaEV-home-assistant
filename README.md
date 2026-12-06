@@ -86,6 +86,9 @@ show_total: true
 show_temperature: true
 show_solar: true            # solar surplus switches, shown when they exist
 solar_style: full           # full = panel with offset; compact = two small buttons in the header
+solar_entity: sensor.pv_power      # optional: solar production (W or kW) -> small circle, bottom left
+solar_max: 5                       # production (kW) that fills that circle
+battery_entity: sensor.house_battery   # optional: house battery in % -> small circle, bottom right
 ```
 
 <p align="center"><img src="docs/card-solar.png" alt="Card with solar surplus controls" width="300"> <img src="docs/card-animated.gif" alt="Charging animation" width="300"></p>
@@ -103,6 +106,13 @@ entities:
   power: sensor.my_charger_power
   switch: switch.my_charger_charging
 ```
+
+With `solar_entity` and/or `battery_entity` set, two small animated circles sit
+beside the lower part of the charging ring: the sun turns faster and its ring
+fills with the production; the battery fills like a liquid (red under 20 %,
+amber under 50 %, green above). Tap either one for its history.
+
+<p align="center"><img src="docs/card-satellites.png" alt="Card with solar production and house battery" width="300"></p>
 
 Roles: `status power current voltage session today total temperature
 max_current switch plugged`.

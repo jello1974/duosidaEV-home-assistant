@@ -51,6 +51,11 @@ const STRINGS = {
     st_cooldown: "Waiting before next change",
     editor_solar: "Show solar surplus",
     editor_solar_style: "Solar surplus buttons",
+    editor_solar_entity: "Solar production sensor (optional)",
+    editor_battery_entity: "House battery sensor, % (optional)",
+    editor_solar_max: "Solar production at full ring (kW)",
+    solar_prod: "Solar production",
+    house_battery: "House battery",
     style_full: "Full panel",
     style_compact: "Two small buttons in the header",
     editor_name: "Name (optional)",
@@ -104,6 +109,11 @@ const STRINGS = {
     st_cooldown: "Așteaptă următoarea schimbare",
     editor_solar: "Arată surplusul solar",
     editor_solar_style: "Butoane surplus solar",
+    editor_solar_entity: "Senzor producție solară (opțional)",
+    editor_battery_entity: "Senzor baterie casă, % (opțional)",
+    editor_solar_max: "Producție solară la cerc plin (kW)",
+    solar_prod: "Producție solară",
+    house_battery: "Baterie casă",
     style_full: "Panou complet",
     style_compact: "Două butoane mici în antet",
     editor_name: "Nume (opțional)",
@@ -148,6 +158,8 @@ const DEFAULT_ENTITIES = {
   surplus_offset: "number.{p}_surplus_offset",
 };
 
+const ICON_BATT =
+  "M16,20H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z";
 const ICON_POWER =
   "M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13";
 const ICON_SUN =
@@ -182,6 +194,7 @@ const STYLE = `
   }
   .logo svg { width: 22px; height: 22px; fill: currentColor; }
   .title { flex: 1; min-width: 0; }
+  .title b, .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title b { display: block; font-size: 16px; font-weight: 600; color: var(--primary-text-color); }
   .title span { font-size: 12px; color: var(--secondary-text-color); display: flex; align-items: center; gap: 4px; }
   .title span svg { width: 14px; height: 14px; fill: currentColor; }
@@ -222,6 +235,25 @@ const STYLE = `
   .live .halo { animation: halo 2.8s ease-out infinite; }
   .live .halo.h2 { animation-delay: 1.4s; }
   .waiting .arc { animation: breathe 2.6s ease-in-out infinite; }
+  ha-card { container-type: inline-size; }
+  .sat { position: absolute; bottom: 4px; width: 64px; height: 64px; border-radius: 50%; cursor: pointer;
+    background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+  .sat.left { left: 0; } .sat.right { right: 0; }
+  .sat > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .sat .st { fill: none; stroke: var(--divider-color, rgba(127,127,127,.3)); stroke-width: 4; opacity: .6; }
+  .sat .sa { fill: none; stroke: #fbbf24; stroke-width: 4; stroke-linecap: round;
+    transition: stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1); }
+  .sat .sc { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1px; text-align: center; pointer-events: none; }
+  .sat .sc span { font-size: 12px; font-weight: 700; color: var(--primary-text-color); font-variant-numeric: tabular-nums; line-height: 1; }
+  .sat .sc svg.sun { width: 21px; height: 21px; fill: #fbbf24; transform-origin: 50% 50%; animation: spin var(--sd, 30s) linear infinite; }
+  .sat.sol.off .sun { animation: none; opacity: .4; }
+  .sat.sol.on { animation: glow 3s ease-in-out infinite; }
+  .sat .lvl { transition: transform 1.4s cubic-bezier(.2,.8,.2,1); }
+  .sat .wave { animation: wave 3.2s linear infinite; }
+  .sat .wave.w2 { animation-duration: 4.6s; animation-direction: reverse; opacity: .45; }
+  .sat.bat .sc span { text-shadow: 0 1px 3px rgba(0,0,0,.55); color: #fff; font-size: 13px; }
+  .sat.bat .ico { width: 14px; height: 14px; fill: #fff; opacity: .9; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  @container (max-width: 300px) { .sat { transform: scale(.78); transform-origin: bottom; } }
   .core { position: absolute; text-align: center; line-height: 1; pointer-events: none; }
   .core .val { font-size: 46px; font-weight: 700; letter-spacing: -1.5px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
   .core .unit { font-size: 14px; font-weight: 600; color: var(--secondary-text-color); margin-top: 6px; letter-spacing: 1px; }
@@ -243,9 +275,9 @@ const STYLE = `
   .tile div { font-size: 17px; font-weight: 650; margin-top: 4px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tile small { font-size: 11px; font-weight: 500; color: var(--secondary-text-color); margin-left: 3px; }
 
-  .controls { margin-top: 14px; display: grid; gap: 12px; }
+  .controls { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .amps { display: flex; align-items: center; gap: 10px; }
-  .amps .lbl { font-size: 12px; color: var(--secondary-text-color); min-width: 88px; }
+  .amps .lbl { font-size: 12px; color: var(--secondary-text-color); flex: none; }
   .amps .lbl b { display: block; font-size: 17px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
   .amps button.step {
     width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--divider-color);
@@ -281,7 +313,7 @@ const STYLE = `
   .live .go.stop::after { animation: sheen 3.2s ease-in-out infinite; }
   .solar { margin-top: 14px; padding: 12px; border-radius: 16px;
     background: color-mix(in srgb, #fbbf24 8%, transparent);
-    border: 1px solid color-mix(in srgb, #fbbf24 22%, transparent); display: grid; gap: 10px; }
+    border: 1px solid color-mix(in srgb, #fbbf24 22%, transparent); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .solar .top { display: flex; align-items: center; gap: 8px; }
   .solar .top svg { width: 20px; height: 20px; fill: #fbbf24; flex: none; }
   .solar.on .top svg { animation: spin 14s linear infinite; }
@@ -299,6 +331,8 @@ const STYLE = `
     color: var(--primary-text-color); cursor: pointer; font-size: 16px; }
   .offline { text-align: center; color: var(--secondary-text-color); font-size: 13px; margin-top: 6px; }
 
+  @keyframes wave { to { transform: translateX(-64px); } }
+  @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,0); } 50% { box-shadow: 0 0 16px 2px rgba(251,191,36,.35); } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes flow { to { stroke-dashoffset: -72; } }
   @keyframes halo { 0% { opacity: .5; transform: scale(.86); } 100% { opacity: 0; transform: scale(1.14); } }
@@ -425,6 +459,20 @@ class DuosidaCard extends HTMLElement {
               transform="rotate(-90 120 120)" stroke-dasharray="653.45" stroke-dashoffset="653.45"/>
             <circle class="flow" cx="120" cy="120" r="88"/>
           </svg>
+          <div class="sat left sol off" id="s-solar" style="display:none">
+            <svg viewBox="0 0 64 64"><circle class="st" cx="32" cy="32" r="28"/>
+              <circle class="sa" id="s-arc" cx="32" cy="32" r="28" transform="rotate(-90 32 32)" stroke-dasharray="175.93" stroke-dashoffset="175.93"/></svg>
+            <div class="sc"><svg class="sun" viewBox="0 0 24 24"><path d="${ICON_SUN}"/></svg><span id="s-val">--</span></div>
+          </div>
+          <div class="sat right bat" id="s-batt" style="display:none">
+            <svg viewBox="0 0 64 64"><defs><clipPath id="bc"><circle cx="32" cy="32" r="30"/></clipPath></defs>
+              <g clip-path="url(#bc)"><g class="lvl" id="b-level" style="transform:translateY(64px)">
+                <g class="wave w2"><path id="b-wave2" d="M0 5Q16 -1 32 5T64 5T96 5T128 5V80H0Z" fill="var(--bc,#22d3a0)"/></g>
+                <g class="wave"><path d="M0 6Q16 0 32 6T64 6T96 6T128 6V80H0Z" fill="var(--bc,#22d3a0)" opacity=".85"/></g>
+              </g></g>
+              <circle class="st" cx="32" cy="32" r="30" style="stroke-width:3"/></svg>
+            <div class="sc"><svg class="ico" viewBox="0 0 24 24"><path d="${ICON_BATT}"/></svg><span id="b-val">--</span></div>
+          </div>
           <div class="core">
             <div class="val" id="val">--</div>
             <div class="unit" id="unit">kW</div>
@@ -548,6 +596,7 @@ class DuosidaCard extends HTMLElement {
 
     this._renderControls(offline, charging, waiting, isPlugged, maxA);
     this._renderSolar();
+    this._renderSatellites();
   }
 
   _renderSolar() {
@@ -614,6 +663,62 @@ class DuosidaCard extends HTMLElement {
     setChip("cauto", auto, this._t("solar_auto"));
     root.getElementById("olbl").textContent = this._t("solar_offset");
     if (this._offsetPending == null) this._paintOffset(this._num("surplus_offset") || 0);
+  }
+
+  _readSensor(id) {
+    const st = id ? this._hass.states[id] : null;
+    if (!st || st.state === "unavailable" || st.state === "unknown") return { st, v: null };
+    const v = Number(st.state);
+    return { st, v: Number.isFinite(v) ? v : null };
+  }
+
+  _renderSatellites() {
+    const root = this.shadowRoot;
+    const cfg = this._config;
+    // solar production
+    const solEl = root.getElementById("s-solar");
+    if (cfg.solar_entity) {
+      solEl.style.display = "";
+      const { st, v } = this._readSensor(cfg.solar_entity);
+      let kw = v;
+      if (kw !== null) {
+        const unit = st.attributes.unit_of_measurement;
+        kw = unit === "W" ? kw / 1000 : unit === "MW" ? kw * 1000 : kw;
+      }
+      const max = Number(cfg.solar_max) > 0 ? Number(cfg.solar_max) : 5;
+      const ratio = kw === null ? 0 : Math.max(0, Math.min(1, kw / max));
+      root.getElementById("s-arc").setAttribute("stroke-dashoffset", String(175.93 * (1 - ratio)));
+      root.getElementById("s-val").textContent = kw === null ? "--" : `${fmt(kw, kw >= 10 ? 1 : 2)} kW`.replace(" kW", "");
+      solEl.classList.toggle("on", kw !== null && kw > 0.05);
+      solEl.classList.toggle("off", !(kw !== null && kw > 0.05));
+      // the more production, the faster the sun turns
+      solEl.style.setProperty("--sd", `${Math.round(30 - ratio * 24)}s`);
+      solEl.title = `${this._t("solar_prod")}: ${kw === null ? "--" : fmt(kw, 2) + " kW"}`;
+      if (!solEl._wired) {
+        solEl._wired = true;
+        solEl.addEventListener("click", () => this._fire("hass-more-info", { entityId: cfg.solar_entity }));
+      }
+    } else {
+      solEl.style.display = "none";
+    }
+    // house battery
+    const batEl = root.getElementById("s-batt");
+    if (cfg.battery_entity) {
+      batEl.style.display = "";
+      const { v } = this._readSensor(cfg.battery_entity);
+      const pct = v === null ? 0 : Math.max(0, Math.min(100, v));
+      const colour = pct < 20 ? "#f87171" : pct < 50 ? "#fbbf24" : "#22d3a0";
+      batEl.style.setProperty("--bc", colour);
+      root.getElementById("b-level").style.transform = `translateY(${(1 - pct / 100) * 58 + 3}px)`;
+      root.getElementById("b-val").textContent = v === null ? "--" : `${Math.round(pct)}%`;
+      batEl.title = `${this._t("house_battery")}: ${v === null ? "--" : Math.round(pct) + "%"}`;
+      if (!batEl._wired) {
+        batEl._wired = true;
+        batEl.addEventListener("click", () => this._fire("hass-more-info", { entityId: cfg.battery_entity }));
+      }
+    } else {
+      batEl.style.display = "none";
+    }
   }
 
   _renderMini(adj, auto) {
@@ -776,6 +881,9 @@ class DuosidaCardEditor extends HTMLElement {
       { name: "show_total", selector: { boolean: {} } },
       { name: "show_temperature", selector: { boolean: {} } },
       { name: "show_solar", selector: { boolean: {} } },
+      { name: "solar_entity", selector: { entity: { domain: "sensor" } } },
+      { name: "solar_max", selector: { number: { min: 1, max: 30, step: 0.5, mode: "box" } } },
+      { name: "battery_entity", selector: { entity: { domain: "sensor" } } },
       {
         name: "solar_style",
         selector: {
