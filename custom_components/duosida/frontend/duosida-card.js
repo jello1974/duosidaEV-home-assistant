@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.1.2";
+const CARD_VERSION = "2.1.3";
 
 const STRINGS = {
   en: {
@@ -51,6 +51,7 @@ const STRINGS = {
     st_cooldown: "Waiting before next change",
     editor_solar: "Show solar surplus",
     editor_solar_style: "Solar surplus buttons",
+    solar_missing: "Surplus switches not found. Set their ids under entities (surplus_adjust, surplus_auto). Looked for:",
     editor_solar_entity: "Solar production sensor (optional)",
     editor_battery_entity: "House battery sensor, % (optional)",
     editor_solar_max: "Solar production at full ring (kW)",
@@ -109,6 +110,7 @@ const STRINGS = {
     st_cooldown: "Așteaptă următoarea schimbare",
     editor_solar: "Arată surplusul solar",
     editor_solar_style: "Butoane surplus solar",
+    solar_missing: "Comutatoarele de surplus nu au fost găsite. Setează-le la entities (surplus_adjust, surplus_auto). S-au căutat:",
     editor_solar_entity: "Senzor producție solară (opțional)",
     editor_battery_entity: "Senzor baterie casă, % (opțional)",
     editor_solar_max: "Producție solară la cerc plin (kW)",
@@ -608,6 +610,18 @@ class DuosidaCard extends HTMLElement {
     const visible = this._config.show_solar && (adj || auto);
     mini.classList.toggle("show", !!(visible && compact));
     if (visible && compact) this._renderMini(adj, auto);
+    // asked for solar controls but the switches are not there: say which ids were tried
+    const wanted =
+      this._config.show_solar &&
+      (this._config.solar_style || this._config.solar_entity || this._config.battery_entity);
+    if (!adj && !auto && wanted) {
+      this._solarBuilt = false;
+      el.classList.remove("on");
+      el.style.display = "";
+      el.innerHTML = `<div class="top"><span style="margin:0;text-align:left">${this._t("solar_missing")}<br>` +
+        `<code>${this._id("surplus_adjust")}</code><br><code>${this._id("surplus_auto")}</code></span></div>`;
+      return;
+    }
     if (!visible || compact) {
       el.style.display = "none";
       return;

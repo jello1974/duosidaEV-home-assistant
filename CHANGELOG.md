@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.3
+- Card: when the surplus switches are asked for but not found, the card shows which entity ids it looked for.
+
 ## 2.1.2
 - Card address now carries a hash of the file, so a changed card is never served from the browser cache.
 - Card version shown in the console now matches the release.
