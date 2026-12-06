@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+- Cloud mode is back as an option. Adding the integration now asks: **Local** (TCP 9988, no account) or **Cloud** (Duosida / DS Charge account, polling as in the original integration).
+- Existing cloud entries keep working as cloud entries. Use *Reconfigure* on an entry to move it to local control.
+- Cloud mode is a port of the original integration and has not been exercised against the real cloud here. As in the original, the cloud client does not verify the server's TLS certificate, and your password is sent to the cloud service.
+- Local mode needs the charger's IP when it is on another network (UDP discovery does not cross routers or a VPN).
+
 ## 2.2.1
 - Card editor: the list of vehicles is now edited with its own rows (name, charging sensor, battery sensor) and Add / Remove buttons, on any Home Assistant version.
 

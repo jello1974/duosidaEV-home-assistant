@@ -12,6 +12,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .cloud import switch as cloud_switch
+from .const import is_cloud
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator, DuosidaData
 from .entity import DuosidaEntity
 
@@ -89,6 +91,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the switches."""
+    if is_cloud(entry.data):
+        await cloud_switch.async_setup_entry(hass, entry, async_add_entities)
+        return
     coordinator = entry.runtime_data
     async_add_entities(
         [

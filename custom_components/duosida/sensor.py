@@ -25,6 +25,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
+from .cloud import sensor as cloud_sensor
+from .const import is_cloud
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator, DuosidaData
 from .entity import DuosidaEntity
 from .surplus import STATUSES
@@ -170,6 +172,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the sensors."""
+    if is_cloud(entry.data):
+        await cloud_sensor.async_setup_entry(hass, entry, async_add_entities)
+        return
     coordinator = entry.runtime_data
     async_add_entities(
         [

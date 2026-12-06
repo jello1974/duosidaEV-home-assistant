@@ -2,15 +2,45 @@
   "config": {
     "step": {
       "user": {
+        "title": "How should Home Assistant talk to the charger?",
+        "description": "Local control needs the charger on a network Home Assistant can reach (port 9988). Choose the Duosida cloud if you use the DS Charge app, or the charger is on a network you cannot reach directly.",
+        "menu_options": {
+          "local": "Local control (recommended)",
+          "cloud": "Duosida cloud (account of the DS Charge app)"
+        }
+      },
+      "local": {
         "title": "Connect to your Duosida charger",
-        "description": "Enter the IP address of the charger, or pick one found on your network. The charger accepts a single local connection, so close the Duosida local (orange) app first.",
+        "description": "Enter the IP address of the charger, or pick one found on your network. Automatic discovery does not cross routers or VPNs: type the address then. The charger accepts a single local connection, so close the Duosida local (orange) app first.",
         "data": {
           "host": "IP address"
         }
       },
+      "cloud": {
+        "title": "Duosida cloud",
+        "description": "Sign in with the account of the Duosida / DS Charge app. The charger is then read over the internet, about every 10 seconds.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "cloud_select": {
+        "title": "Choose the charger",
+        "data": {
+          "device": "Charger"
+        }
+      },
       "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "The Duosida cloud did not accept the saved login.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "switch_local": {
         "title": "Switch to local control",
-        "description": "This entry was created by the cloud version of the integration. Enter the IP address of the charger to continue with local control. Your Duosida account is no longer used.",
+        "description": "Enter the IP address of the charger. Entities, history and automations are kept. The cloud login is no longer used.",
         "data": {
           "host": "IP address"
         }
@@ -23,13 +53,16 @@
       }
     },
     "error": {
+      "invalid_auth": "The account or password was not accepted.",
+      "no_devices": "No charger was found on this account.",
       "cannot_connect": "Could not reach the charger. Check the address, close the Duosida local (orange) app and any other client that is connected, then try again.",
       "wrong_device": "That address belongs to a different charger.",
       "unknown": "Unexpected error"
     },
     "abort": {
       "already_configured": "This charger is already configured",
-      "reauth_successful": "The entry now uses local control",
+      "reauth_successful": "Signed in again",
+      "switched_to_local": "The entry now uses local control",
       "reconfigure_successful": "The charger's address was updated"
     }
   },
@@ -53,6 +86,13 @@
           "start_delay": "Seconds. Avoids starting on a passing cloud.",
           "stop_delay": "Seconds. Avoids stopping on a passing cloud.",
           "adjust_interval": "How often the charger's current may be changed. \"On sensor change\" follows every new reading (never faster than every 5 s)."
+        }
+      },
+      "scan": {
+        "title": "Cloud polling",
+        "description": "How often the charger is read from the Duosida cloud.",
+        "data": {
+          "scan_interval": "Seconds between updates"
         }
       }
     }

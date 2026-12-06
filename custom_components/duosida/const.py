@@ -1,6 +1,7 @@
 """Constants for the Duosida integration."""
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 DOMAIN: Final = "duosida"
 NAME: Final = "Duosida"
@@ -64,3 +65,19 @@ ADJUST_FLOOR_SECONDS: Final = 5
 # After starting or stopping on our own, wait before the next such decision.
 SURPLUS_START_COOLDOWN: Final = 120
 SURPLUS_STOP_COOLDOWN: Final = 300
+
+
+# --- Modes -------------------------------------------------------------------
+# An entry is either local (a charger address on the network) or cloud (the
+# Duosida / DS Charge account). Entries made by the cloud-only versions carry
+# no mode, only the account login.
+CONF_MODE: Final = "mode"
+MODE_LOCAL: Final = "local"
+MODE_CLOUD: Final = "cloud"
+
+
+def is_cloud(data: Mapping[str, Any]) -> bool:
+    """Whether a config entry's data describes a cloud (account) entry."""
+    if data.get(CONF_MODE) == MODE_CLOUD:
+        return True
+    return CONF_MODE not in data and "host" not in data and "username" in data

@@ -22,7 +22,9 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DEFAULT_PORT, DOMAIN
+from . import cloud
+from .cloud.const import COORDINATOR as CLOUD_COORDINATOR
+from .const import DEFAULT_PORT, DOMAIN, is_cloud
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
 from .surplus import SurplusController
 
@@ -66,6 +68,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                     break
         if entry is None or entry.state is not ConfigEntryState.LOADED:
             raise ServiceValidationError("That device is not a loaded Duosida charger")
+        if is_cloud(entry.data):
+            cloud_coordinator = hass.data[DOMAIN][entry.unique_id][CLOUD_COORDINATOR]
+            await cloud_coordinator.device.set_device_max_current(call.data[ATTR_VALUE])
+            return
         coordinator: DuosidaCoordinator = entry.runtime_data
         await coordinator.async_set_max_current(call.data[ATTR_VALUE])
 
@@ -96,14 +102,13 @@ async def _async_register_card(hass: HomeAssistant) -> None:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> bool:
-    """Connect to the charger and keep the session open."""
+    """Connect to the charger (local) or to the account (cloud)."""
+    if is_cloud(entry.data):
+        return await cloud.async_setup_entry(hass, entry, PLATFORMS)
+
     host = entry.data.get(CONF_HOST)
     if not host:
-        # An entry made by the cloud version: ask for the charger's address.
-        raise ConfigEntryAuthFailed(
-            "This entry used the Duosida cloud; enter the charger's IP address to switch to "
-            "local control"
-        )
+        raise ConfigEntryAuthFailed("This entry has no charger address; enter it to continue")
 
     # A charger that is slow to answer the handshake is not the same as one that
     # is busy; give it a few seconds more than the library default.
@@ -189,4 +194,6 @@ def _tidy_entity_registry(
 
 async def async_unload_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> bool:
     """Unload the platforms; the session closes through the unload hook."""
+    if is_cloud(entry.data):
+        return await cloud.async_unload_entry(hass, entry, PLATFORMS)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

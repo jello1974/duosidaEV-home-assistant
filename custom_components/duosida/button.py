@@ -6,6 +6,8 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .cloud import button as cloud_button
+from .const import is_cloud
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
 from .entity import DuosidaEntity
 
@@ -16,6 +18,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the buttons."""
+    if is_cloud(entry.data):
+        await cloud_button.async_setup_entry(hass, entry, async_add_entities)
+        return
     async_add_entities([DuosidaStartStopButton(entry.runtime_data)])
 
 

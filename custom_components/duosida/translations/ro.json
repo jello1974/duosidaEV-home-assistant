@@ -2,15 +2,45 @@
   "config": {
     "step": {
       "user": {
+        "title": "Cum comunică Home Assistant cu stația?",
+        "description": "Controlul local cere ca stația să fie într-o rețea la care Home Assistant ajunge direct (portul 9988). Alege cloud-ul Duosida dacă folosești aplicația DS Charge sau dacă stația e într-o rețea la care nu ajungi direct.",
+        "menu_options": {
+          "local": "Control local (recomandat)",
+          "cloud": "Cloud Duosida (contul aplicației DS Charge)"
+        }
+      },
+      "local": {
         "title": "Conectare la stația Duosida",
-        "description": "Introdu adresa IP a stației sau alege una găsită în rețea. Stația acceptă o singură conexiune locală, așa că închide mai întâi aplicația Duosida locală (cea portocalie).",
+        "description": "Introdu adresa IP a stației sau alege una găsită în rețea. Descoperirea automată nu trece prin routere sau VPN: în acel caz scrie adresa. Stația acceptă o singură conexiune locală, așa că închide mai întâi aplicația locală (portocalie).",
         "data": {
           "host": "Adresă IP"
         }
       },
+      "cloud": {
+        "title": "Cloud Duosida",
+        "description": "Autentifică-te cu contul aplicației Duosida / DS Charge. Stația este apoi citită prin internet, la aproximativ 10 secunde.",
+        "data": {
+          "username": "Utilizator",
+          "password": "Parolă"
+        }
+      },
+      "cloud_select": {
+        "title": "Alege stația",
+        "data": {
+          "device": "Stație"
+        }
+      },
       "reauth_confirm": {
-        "title": "Trecere la control local",
-        "description": "Această intrare a fost creată de versiunea cloud a integrării. Introdu adresa IP a stației pentru a continua cu control local. Contul Duosida nu mai este folosit.",
+        "title": "Autentifică-te din nou",
+        "description": "Cloud-ul Duosida nu a acceptat datele salvate.",
+        "data": {
+          "username": "Utilizator",
+          "password": "Parolă"
+        }
+      },
+      "switch_local": {
+        "title": "Treci la control local",
+        "description": "Introdu adresa IP a stației. Entitățile, istoricul și automatizările se păstrează. Datele contului cloud nu mai sunt folosite.",
         "data": {
           "host": "Adresă IP"
         }
@@ -23,13 +53,16 @@
       }
     },
     "error": {
-      "cannot_connect": "Nu am putut contacta stația. Verifică adresa, închide aplicația Duosida locală (cea portocalie) și orice alt client conectat, apoi încearcă din nou.",
+      "invalid_auth": "Contul sau parola nu au fost acceptate.",
+      "no_devices": "Nu s-a găsit nicio stație în acest cont.",
+      "cannot_connect": "Nu s-a putut contacta stația. Verifică adresa, închide aplicația locală (portocalie) și orice alt client conectat, apoi încearcă din nou.",
       "wrong_device": "Adresa aparține altei stații.",
       "unknown": "Eroare neașteptată"
     },
     "abort": {
       "already_configured": "Această stație este deja configurată",
-      "reauth_successful": "Intrarea folosește acum controlul local",
+      "reauth_successful": "Autentificare reușită",
+      "switched_to_local": "Intrarea folosește acum controlul local",
       "reconfigure_successful": "Adresa stației a fost actualizată"
     }
   },
@@ -53,6 +86,13 @@
           "start_delay": "Secunde. Evită pornirea la un nor trecător.",
           "stop_delay": "Secunde. Evită oprirea la un nor trecător.",
           "adjust_interval": "Cât de des poate fi schimbat curentul stației. „La schimbarea senzorului” urmărește fiecare citire nouă (niciodată mai rapid de 5 s)."
+        }
+      },
+      "scan": {
+        "title": "Interogare cloud",
+        "description": "Cât de des este citită stația din cloud-ul Duosida.",
+        "data": {
+          "scan_interval": "Secunde între actualizări"
         }
       }
     }

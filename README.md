@@ -18,6 +18,15 @@ It uses the [`duosida-ev`](https://github.com/americodias/duosida-ev) library
 (v0.2.3) is **bundled** in `custom_components/duosida/duosida_ev`, so nothing
 is installed from PyPI and the integration also installs without internet.
 
+## Local or cloud
+
+When you add the integration you choose a mode:
+
+- **Local** (recommended): talks to the charger on TCP port 9988. No account, fast, works without internet. If the charger is on another network (for example through a site-to-site VPN), enter its IP address manually, because automatic discovery does not cross routers.
+- **Cloud**: uses your Duosida / DS Charge account, as the original integration did. Pick this if you only use the DS Charge app, or the charger cannot be reached locally. It polls the cloud, so it is slower, and the surplus charging and the extra local sensors are not available.
+
+Cloud limitations: the client does not verify the cloud server's TLS certificate (inherited from the original code), and your account password is sent to the cloud service. An existing cloud entry stays in cloud mode; open *Reconfigure* on it to switch to local.
+
 ## Important: one connection at a time
 
 The charger accepts a **single** local session. While Home Assistant is

@@ -8,7 +8,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_DEVICE_ID
+from .const import CONF_DEVICE_ID, is_cloud
 from .coordinator import DuosidaConfigEntry
 
 TO_REDACT = {CONF_HOST, CONF_DEVICE_ID, "device_id"}
@@ -18,6 +18,8 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: DuosidaConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics. The charger's settings dump holds Wi-Fi data: not included."""
+    if is_cloud(entry.data):
+        return {"mode": "cloud"}
     coordinator = entry.runtime_data
     data = coordinator.data
     info = coordinator.client.info

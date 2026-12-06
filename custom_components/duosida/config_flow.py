@@ -20,7 +20,13 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import CONF_HOST
+from homeassistant.const import (
+    CONF_DEVICE,
+    CONF_HOST,
+    CONF_PASSWORD,
+    CONF_SCAN_INTERVAL,
+    CONF_USERNAME,
+)
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.selector import (
@@ -35,9 +41,17 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
+from .cloud.const import DEFAULT_SCAN_INTERVAL_SECONDS
+from .cloud.duosida import DeviceAttribute, Duosida
 from .const import (
+    CONF_MODE,
+    MODE_CLOUD,
+    MODE_LOCAL,
+    is_cloud,
     ADJUST_INTERVALS,
     CONF_ADJUST_INTERVAL,
     CONF_DEVICE_ID,
@@ -73,11 +87,16 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Options: the solar surplus sensor and its timings."""
+        if is_cloud(config_entry.data):
+            return DuosidaCloudOptionsFlow()
         return DuosidaOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize the flow."""
         self._discovered: list[DiscoveredCharger] | None = None
+        self._cloud_username = ""
+        self._cloud_password = ""
+        self._cloud_devices: dict[str, dict[str, Any]] = {}
 
     # -------------------------------------------------------------- helpers
 
@@ -169,6 +188,10 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
     # ---------------------------------------------------------------- steps
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Local control or the Duosida cloud account."""
+        return self.async_show_menu(step_id="user", menu_options=[MODE_LOCAL, MODE_CLOUD])
+
+    async def async_step_local(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the charger's address."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -180,7 +203,7 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured(updates={CONF_HOST: host})
                 return self.async_create_entry(
                     title=f"{NAME} {info.device_id[-6:]}",
-                    data={CONF_HOST: host, CONF_DEVICE_ID: info.device_id},
+                    data={CONF_MODE: MODE_LOCAL, CONF_HOST: host, CONF_DEVICE_ID: info.device_id},
                 )
             if error == "already_configured":
                 return self.async_abort(reason="already_configured")
@@ -189,21 +212,118 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
         if self._discovered is None:
             self._discovered = await self._async_discover()
         return self.async_show_form(
-            step_id="user",
+            step_id="local",
             data_schema=self._host_schema(user_input[CONF_HOST] if user_input else None),
             errors=errors,
         )
 
+    # ---- cloud (Duosida / DS Charge account)
+
+    async def async_step_cloud(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Log in to the Duosida account and find the chargers."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._cloud_username = user_input[CONF_USERNAME]
+            self._cloud_password = user_input[CONF_PASSWORD]
+            try:
+                duosida = Duosida()
+                if not await duosida.async_connect(self._cloud_username, self._cloud_password):
+                    errors["base"] = "invalid_auth"
+                else:
+                    devices = await duosida.async_discover()
+                    if not devices:
+                        errors["base"] = "no_devices"
+                    elif len(devices) == 1:
+                        return await self._async_create_cloud_entry(devices[0])
+                    else:
+                        self._cloud_devices = {
+                            f"{device[DeviceAttribute.PILE_NAME]} - {device[DeviceAttribute.SN]}": device
+                            for device in devices
+                        }
+                        return await self.async_step_cloud_select()
+            except Exception:
+                _LOGGER.exception("Unexpected error talking to the Duosida cloud")
+                errors["base"] = "unknown"
+        return self.async_show_form(
+            step_id="cloud", data_schema=self._cloud_schema(user_input), errors=errors
+        )
+
+    @staticmethod
+    def _cloud_schema(user_input: dict[str, Any] | None = None) -> vol.Schema:
+        user_input = user_input or {}
+        return vol.Schema(
+            {
+                vol.Required(CONF_USERNAME, default=user_input.get(CONF_USERNAME, "")): TextSelector(),
+                vol.Required(CONF_PASSWORD): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+            }
+        )
+
+    async def async_step_cloud_select(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """The account has several chargers: pick one."""
+        if user_input is not None:
+            return await self._async_create_cloud_entry(self._cloud_devices[user_input["device"]])
+        return self.async_show_form(
+            step_id="cloud_select",
+            data_schema=vol.Schema({vol.Required("device"): vol.In(list(self._cloud_devices))}),
+        )
+
+    async def _async_create_cloud_entry(self, device: dict[str, Any]) -> ConfigFlowResult:
+        await self.async_set_unique_id(str(device[DeviceAttribute.ID]))
+        data = {
+            CONF_MODE: MODE_CLOUD,
+            CONF_USERNAME: self._cloud_username,
+            CONF_PASSWORD: self._cloud_password,
+            CONF_DEVICE: device,
+        }
+        self._abort_if_unique_id_configured(updates=data)
+        return self.async_create_entry(title=device[DeviceAttribute.PILE_NAME], data=data)
+
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
-        """An entry from the cloud version has no address yet."""
+        """The cloud login stopped working: ask for it again."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Turn an entry from the cloud version into a local one."""
-        errors: dict[str, str] = {}
+        """New password (cloud entries); other entries have nothing to re-enter."""
         entry = self._get_reauth_entry()
+        if not is_cloud(entry.data):
+            return await self.async_step_switch_local()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                ok = await Duosida().async_connect(
+                    user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
+                )
+            except Exception:
+                _LOGGER.exception("Unexpected error talking to the Duosida cloud")
+                errors["base"] = "unknown"
+            else:
+                if ok:
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        data_updates={
+                            CONF_USERNAME: user_input[CONF_USERNAME],
+                            CONF_PASSWORD: user_input[CONF_PASSWORD],
+                        },
+                    )
+                errors["base"] = "invalid_auth"
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=self._cloud_schema({CONF_USERNAME: entry.data.get(CONF_USERNAME, "")}),
+            errors=errors,
+        )
+
+    async def async_step_switch_local(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Turn a cloud entry into a local one; entities and history are kept."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry() if self.source == "reauth" else self._get_reconfigure_entry()
         if user_input is not None:
             host = user_input[CONF_HOST].strip()
             info, error = await self._async_identify(host)
@@ -217,17 +337,17 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
                 self.hass.config_entries.async_update_entry(
                     entry,
                     # Replaces the old data: the cloud login is no longer used.
-                    data={CONF_HOST: host, CONF_DEVICE_ID: info.device_id},
+                    data={CONF_MODE: MODE_LOCAL, CONF_HOST: host, CONF_DEVICE_ID: info.device_id},
                     unique_id=info.device_id,
                 )
                 self.hass.config_entries.async_schedule_reload(entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
+                return self.async_abort(reason="switched_to_local")
             errors["base"] = error or "unknown"
 
         if self._discovered is None:
             self._discovered = await self._async_discover()
         return self.async_show_form(
-            step_id="reauth_confirm",
+            step_id="switch_local",
             data_schema=self._host_schema(entry.data.get(CONF_HOST)),
             errors=errors,
         )
@@ -236,8 +356,10 @@ class DuosidaConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Change the charger's address, e.g. after the router gave it a new one."""
-        errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
+        if is_cloud(entry.data):
+            return await self.async_step_switch_local(user_input)
+        errors: dict[str, str] = {}
         if user_input is not None:
             host = user_input[CONF_HOST].strip()
             if host == entry.data.get(CONF_HOST):
@@ -321,3 +443,29 @@ class DuosidaOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+
+class DuosidaCloudOptionsFlow(OptionsFlow):
+    """How often the cloud is asked for the charger's state."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Entry point: there is only the scan interval."""
+        return await self.async_step_scan(user_input)
+
+    async def async_step_scan(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Set the scan interval."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS)
+        return self.async_show_form(
+            step_id="scan",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_SCAN_INTERVAL, default=current): NumberSelector(
+                        NumberSelectorConfig(
+                            min=5, max=3600, step=1, unit_of_measurement="s", mode=NumberSelectorMode.BOX
+                        )
+                    )
+                }
+            ),
+        )
