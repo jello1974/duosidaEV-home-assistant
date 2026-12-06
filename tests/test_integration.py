@@ -472,3 +472,22 @@ async def test_dashboard_card_is_served(hass, entry) -> None:
     await hass.async_block_till_done()
     paths = [getattr(r, "canonical", "") for r in hass.http.app.router.resources()]
     assert CARD_URL in paths
+
+
+async def test_surplus_entities_disabled_by_an_earlier_build_are_enabled_again(
+    hass: HomeAssistant, entry: MockConfigEntry, charger: FakeCharger
+) -> None:
+    """A surplus entity left disabled by the integration is switched back on."""
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    stuck = registry.async_get_or_create(
+        "switch", DOMAIN, f"{DEVICE_ID}-Duosida surplus start stop", config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    chosen = registry.async_get_or_create(
+        "switch", DOMAIN, f"{DEVICE_ID}-Duosida surplus adjust current", config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    await setup_entry(hass, entry, charger, "status_available")
+    assert registry.async_get(stuck.entity_id).disabled_by is None
+    assert registry.async_get(chosen.entity_id).disabled_by is er.RegistryEntryDisabler.USER

@@ -127,7 +127,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> b
     # Only now: the switches have restored their state.
     coordinator.surplus.async_start()
     coordinator.surplus.settings_changed()
-    _disable_orphaned_entities(hass, entry, coordinator)
+    _tidy_entity_registry(hass, entry, coordinator)
     return True
 
 
@@ -137,28 +137,54 @@ async def _async_options_updated(hass: HomeAssistant, entry: DuosidaConfigEntry)
         entry.runtime_data.surplus.apply_options(entry.options)
 
 
+# What the cloud version had and the local protocol cannot provide (unique id
+# suffix after "<device id>-Duosida ").
+_CLOUD_ONLY = frozenset(
+    {
+        "station name",
+        "current2",
+        "current3",
+        "Voltage2",
+        "Voltage3",
+        "totalConsumption",
+        "levelDetection",
+        "set display brightness",
+    }
+)
+_SURPLUS_PREFIX = "surplus "
+
+
 @callback
-def _disable_orphaned_entities(
+def _tidy_entity_registry(
     hass: HomeAssistant, entry: DuosidaConfigEntry, coordinator: DuosidaCoordinator
 ) -> None:
-    """Disable entities of this entry that this build does not provide.
+    """Disable what the local version lacks; switch the surplus entities back on.
 
     An entry moved over from the cloud version carries entities the local
-    protocol has no value for (station name, current2/3, Voltage2/3,
-    totalConsumption, levelDetection, display brightness). They would
-    sit there as "unavailable"; disabling them hides the noise and keeps their
-    history. Entities the user disabled are left as they are.
+    protocol has no value for. They would sit there as "unavailable";
+    disabling them hides the noise and keeps their history. Only that fixed
+    list is touched, never something merely absent from a given start-up.
+    Entities the user disabled are left as they are; the surplus entities
+    are enabled again if an earlier build had disabled them.
     """
     registry = er.async_get(hass)
+    prefix = f"{coordinator.device_id}-Duosida "
     for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if registry_entry.disabled_by is not None:
+        unique_id = registry_entry.unique_id
+        if not unique_id.startswith(prefix):
             continue
-        if (registry_entry.domain, registry_entry.unique_id) in coordinator.provided:
-            continue
-        _LOGGER.info("Disabling %s: the local version does not provide it", registry_entry.entity_id)
-        registry.async_update_entity(
-            registry_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
-        )
+        name = unique_id[len(prefix) :]
+        if (
+            name.startswith(_SURPLUS_PREFIX)
+            and registry_entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        ):
+            _LOGGER.info("Enabling %s", registry_entry.entity_id)
+            registry.async_update_entity(registry_entry.entity_id, disabled_by=None)
+        elif name in _CLOUD_ONLY and registry_entry.disabled_by is None:
+            _LOGGER.info("Disabling %s: the local version does not provide it", registry_entry.entity_id)
+            registry.async_update_entity(
+                registry_entry.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
+            )
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> bool:

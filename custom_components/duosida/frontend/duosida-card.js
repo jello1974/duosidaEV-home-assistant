@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.1.3";
+const CARD_VERSION = "2.2.0";
 
 const STRINGS = {
   en: {
@@ -51,6 +51,10 @@ const STRINGS = {
     st_cooldown: "Waiting before next change",
     editor_solar: "Show solar surplus",
     editor_solar_style: "Solar surplus buttons",
+    editor_vehicles: "Vehicles (each with a charging sensor and a battery % sensor)",
+    vehicle_name: "Name",
+    vehicle_charging: "Charging (binary sensor)",
+    vehicle_soc: "Battery level (%)",
     solar_missing: "Surplus switches not found. Set their ids under entities (surplus_adjust, surplus_auto). Looked for:",
     editor_solar_entity: "Solar production sensor (optional)",
     editor_battery_entity: "House battery sensor, % (optional)",
@@ -110,6 +114,10 @@ const STRINGS = {
     st_cooldown: "Așteaptă următoarea schimbare",
     editor_solar: "Arată surplusul solar",
     editor_solar_style: "Butoane surplus solar",
+    editor_vehicles: "Autoturisme (fiecare cu senzor de încărcare și senzor de baterie %)",
+    vehicle_name: "Nume",
+    vehicle_charging: "Încarcă (senzor binar)",
+    vehicle_soc: "Nivel baterie (%)",
     solar_missing: "Comutatoarele de surplus nu au fost găsite. Setează-le la entities (surplus_adjust, surplus_auto). S-au căutat:",
     editor_solar_entity: "Senzor producție solară (opțional)",
     editor_battery_entity: "Senzor baterie casă, % (opțional)",
@@ -256,6 +264,17 @@ const STYLE = `
   .sat.bat .sc span { text-shadow: 0 1px 3px rgba(0,0,0,.55); color: #fff; font-size: 13px; }
   .sat.bat .ico { width: 14px; height: 14px; fill: #fff; opacity: .9; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
   @container (max-width: 300px) { .sat { transform: scale(.78); transform-origin: bottom; } }
+  .sat.veh { left: 0; top: 12px; bottom: auto; width: 72px; height: 72px; background: transparent; transform-origin: top left; animation: pop .5s cubic-bezier(.2,.9,.3,1.3); }
+  .sat.veh::before, .sat.veh::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--vc, #22d3a0);
+    animation: vping 2.4s ease-out infinite; opacity: 0; }
+  .sat.veh::after { animation-delay: 1.2s; }
+  .sat.veh .vbg { position: absolute; inset: 0; border-radius: 50%; background: color-mix(in srgb, var(--vc, #22d3a0) 14%, var(--card-background-color, #1c1c1c)); }
+  .sat.veh .sa { stroke: var(--vc, #22d3a0); }
+  .sat.veh .sc svg.car { width: 20px; height: 20px; fill: var(--vc, #22d3a0); animation: bob 2s ease-in-out infinite; }
+  .sat.veh .sc span { font-size: 13px; }
+  .vname { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 4px; max-width: 120px; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--secondary-text-color); pointer-events: none; }
+  @container (max-width: 300px) { .sat.veh { transform: scale(.78); } }
   .core { position: absolute; text-align: center; line-height: 1; pointer-events: none; }
   .core .val { font-size: 46px; font-weight: 700; letter-spacing: -1.5px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
   .core .unit { font-size: 14px; font-weight: 600; color: var(--secondary-text-color); margin-top: 6px; letter-spacing: 1px; }
@@ -333,6 +352,9 @@ const STYLE = `
     color: var(--primary-text-color); cursor: pointer; font-size: 16px; }
   .offline { text-align: center; color: var(--secondary-text-color); font-size: 13px; margin-top: 6px; }
 
+  @keyframes vping { 0% { transform: scale(1); opacity: .65; } 100% { transform: scale(1.55); opacity: 0; } }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+  @keyframes pop { from { opacity: 0; transform: scale(.5); } }
   @keyframes wave { to { transform: translateX(-64px); } }
   @keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,0); } 50% { box-shadow: 0 0 16px 2px rgba(251,191,36,.35); } }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -461,6 +483,13 @@ class DuosidaCard extends HTMLElement {
               transform="rotate(-90 120 120)" stroke-dasharray="653.45" stroke-dashoffset="653.45"/>
             <circle class="flow" cx="120" cy="120" r="88"/>
           </svg>
+          <div class="sat veh" id="s-veh" style="display:none">
+            <div class="vbg"></div>
+            <svg viewBox="0 0 72 72"><circle class="st" cx="36" cy="36" r="32"/>
+              <circle class="sa" id="v-arc" cx="36" cy="36" r="32" transform="rotate(-90 36 36)" stroke-dasharray="201.06" stroke-dashoffset="201.06"/></svg>
+            <div class="sc"><svg class="car" viewBox="0 0 24 24"><path d="${ICON_CAR}"/></svg><span id="v-val">--</span></div>
+            <div class="vname" id="v-name"></div>
+          </div>
           <div class="sat left sol off" id="s-solar" style="display:none">
             <svg viewBox="0 0 64 64"><circle class="st" cx="32" cy="32" r="28"/>
               <circle class="sa" id="s-arc" cx="32" cy="32" r="28" transform="rotate(-90 32 32)" stroke-dasharray="175.93" stroke-dashoffset="175.93"/></svg>
@@ -599,6 +628,43 @@ class DuosidaCard extends HTMLElement {
     this._renderControls(offline, charging, waiting, isPlugged, maxA);
     this._renderSolar();
     this._renderSatellites();
+    this._renderVehicle(charging);
+  }
+
+  _renderVehicle(charging) {
+    const root = this.shadowRoot;
+    const el = root.getElementById("s-veh");
+    const list = Array.isArray(this._config.vehicles) ? this._config.vehicles : [];
+    // the car that is charging: its own sensor is on (no sensor given: the only car)
+    let found = null;
+    if (charging) {
+      for (const v of list) {
+        if (!v) continue;
+        const flag = v.charging ? this._hass.states[v.charging] : null;
+        if (flag ? flag.state === "on" : list.length === 1) {
+          found = v;
+          break;
+        }
+      }
+    }
+    if (!found) {
+      el.style.display = "none";
+      this._vehKey = null;
+      return;
+    }
+    el.style.display = "";
+    const { v } = this._readSensor(found.soc);
+    const pct = v === null ? null : Math.max(0, Math.min(100, v));
+    const colour = pct === null ? "#22d3a0" : pct < 20 ? "#f87171" : pct < 50 ? "#fbbf24" : "#22d3a0";
+    el.style.setProperty("--vc", colour);
+    root.getElementById("v-arc").setAttribute("stroke-dashoffset", String(201.06 * (1 - (pct || 0) / 100)));
+    root.getElementById("v-val").textContent = pct === null ? "--" : `${Math.round(pct)}%`;
+    root.getElementById("v-name").textContent = found.name || "";
+    el.title = `${found.name || ""} ${pct === null ? "" : Math.round(pct) + "%"}`.trim();
+    el.onclick = () => {
+      const id = found.soc || found.charging;
+      if (id) this._fire("hass-more-info", { entityId: id });
+    };
   }
 
   _renderSolar() {
@@ -895,6 +961,23 @@ class DuosidaCardEditor extends HTMLElement {
       { name: "show_total", selector: { boolean: {} } },
       { name: "show_temperature", selector: { boolean: {} } },
       { name: "show_solar", selector: { boolean: {} } },
+      {
+        name: "vehicles",
+        selector: {
+          object: {
+            multiple: true,
+            label_field: "name",
+            fields: {
+              name: { label: this._t("vehicle_name"), required: true, selector: { text: {} } },
+              charging: {
+                label: this._t("vehicle_charging"),
+                selector: { entity: { domain: "binary_sensor" } },
+              },
+              soc: { label: this._t("vehicle_soc"), selector: { entity: { domain: "sensor" } } },
+            },
+          },
+        },
+      },
       { name: "solar_entity", selector: { entity: { domain: "sensor" } } },
       { name: "solar_max", selector: { number: { min: 1, max: 30, step: 0.5, mode: "box" } } },
       { name: "battery_entity", selector: { entity: { domain: "sensor" } } },

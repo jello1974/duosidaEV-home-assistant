@@ -114,6 +114,28 @@ amber under 50 %, green above). Tap either one for its history.
 
 <p align="center"><img src="docs/card-satellites.png" alt="Card with solar production and house battery" width="300"></p>
 
+**Vehicles.** List your cars, each with a binary sensor that says it is charging
+and a sensor with its battery level. While the charger is charging and one car's
+sensor is `on`, a pulsing circle with a car icon, the name you gave it and its
+battery level appears at the top left of the ring (red under 20 %, amber under
+50 %, green above):
+
+```yaml
+vehicles:
+  - name: Tesla Model 3
+    charging: binary_sensor.tesla_charging
+    soc: sensor.tesla_battery
+  - name: Renault Zoe
+    charging: binary_sensor.zoe_charging
+    soc: sensor.zoe_battery
+```
+
+With a single car and no `charging` sensor, the circle shows whenever the
+charger is charging. The visual editor has a list for this on recent Home
+Assistant versions; otherwise use YAML.
+
+<p align="center"><img src="docs/card-vehicle.png" alt="Card showing the car being charged" width="300"></p>
+
 Roles: `status power current voltage session today total temperature
 max_current switch plugged`.
 
