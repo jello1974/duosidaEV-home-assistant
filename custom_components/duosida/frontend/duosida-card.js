@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.2.0";
+const CARD_VERSION = "2.2.1";
 
 const STRINGS = {
   en: {
@@ -52,6 +52,8 @@ const STRINGS = {
     editor_solar: "Show solar surplus",
     editor_solar_style: "Solar surplus buttons",
     editor_vehicles: "Vehicles (each with a charging sensor and a battery % sensor)",
+    add_vehicle: "Add vehicle",
+    remove_vehicle: "Remove",
     vehicle_name: "Name",
     vehicle_charging: "Charging (binary sensor)",
     vehicle_soc: "Battery level (%)",
@@ -115,6 +117,8 @@ const STRINGS = {
     editor_solar: "Arată surplusul solar",
     editor_solar_style: "Butoane surplus solar",
     editor_vehicles: "Autoturisme (fiecare cu senzor de încărcare și senzor de baterie %)",
+    add_vehicle: "Adaugă autoturism",
+    remove_vehicle: "Șterge",
     vehicle_name: "Nume",
     vehicle_charging: "Încarcă (senzor binar)",
     vehicle_soc: "Nivel baterie (%)",
@@ -924,11 +928,96 @@ class DuosidaCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = { prefix: "duosida", ...config };
     this._render();
+    this._renderVehicles(false);
   }
 
   set hass(hass) {
     this._hass = hass;
     if (this._form) this._form.hass = hass;
+    (this._rows || []).forEach((f) => (f.hass = hass));
+  }
+
+  _emit() {
+    this.dispatchEvent(
+      new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true })
+    );
+  }
+
+  _vehicles() {
+    return Array.isArray(this._config.vehicles) ? this._config.vehicles : [];
+  }
+
+  // One small form per car, plus add / remove buttons: works on any Home Assistant version.
+  _renderVehicles(force) {
+    if (!this._vehBox) {
+      this._vehBox = document.createElement("div");
+      this._vehBox.style.cssText = "margin-top:16px";
+      this.appendChild(this._vehBox);
+    }
+    const list = this._vehicles();
+    if (!force && this._rows && this._rows.length === list.length) {
+      this._rows.forEach((f, i) => (f.data = { ...list[i] }));
+      return;
+    }
+    const box = this._vehBox;
+    box.innerHTML = "";
+    const title = document.createElement("div");
+    title.textContent = this._t("editor_vehicles");
+    title.style.cssText = "font-weight:600;margin-bottom:8px;color:var(--primary-text-color)";
+    box.appendChild(title);
+    const label = (schema) =>
+      this._t({ name: "vehicle_name", charging: "vehicle_charging", soc: "vehicle_soc" }[schema.name]);
+    const schema = [
+      { name: "name", selector: { text: {} } },
+      { name: "charging", selector: { entity: { domain: "binary_sensor" } } },
+      { name: "soc", selector: { entity: { domain: "sensor" } } },
+    ];
+    const btn = (text, onClick) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.style.cssText =
+        "padding:8px 14px;border-radius:10px;border:1px solid var(--divider-color);background:transparent;" +
+        "color:var(--primary-text-color);cursor:pointer;font:inherit";
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    this._rows = list.map((car, i) => {
+      const row = document.createElement("div");
+      row.style.cssText =
+        "border:1px solid var(--divider-color);border-radius:12px;padding:12px;margin-bottom:10px";
+      const form = document.createElement("ha-form");
+      form.hass = this._hass;
+      form.schema = schema;
+      form.computeLabel = label;
+      form.data = { ...car };
+      form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        const next = this._vehicles().slice();
+        next[i] = { ...next[i], ...ev.detail.value };
+        this._config = { ...this._config, vehicles: next };
+        this._emit();
+      });
+      row.appendChild(form);
+      row.appendChild(
+        btn(this._t("remove_vehicle"), () => {
+          const next = this._vehicles().filter((_, j) => j !== i);
+          this._config = { ...this._config, vehicles: next };
+          if (!next.length) delete this._config.vehicles;
+          this._emit();
+          this._renderVehicles(true);
+        })
+      );
+      box.appendChild(row);
+      return form;
+    });
+    box.appendChild(
+      btn(`+ ${this._t("add_vehicle")}`, () => {
+        this._config = { ...this._config, vehicles: [...this._vehicles(), { name: "" }] };
+        this._emit();
+        this._renderVehicles(true);
+      })
+    );
   }
 
   _t(key) {
@@ -961,23 +1050,6 @@ class DuosidaCardEditor extends HTMLElement {
       { name: "show_total", selector: { boolean: {} } },
       { name: "show_temperature", selector: { boolean: {} } },
       { name: "show_solar", selector: { boolean: {} } },
-      {
-        name: "vehicles",
-        selector: {
-          object: {
-            multiple: true,
-            label_field: "name",
-            fields: {
-              name: { label: this._t("vehicle_name"), required: true, selector: { text: {} } },
-              charging: {
-                label: this._t("vehicle_charging"),
-                selector: { entity: { domain: "binary_sensor" } },
-              },
-              soc: { label: this._t("vehicle_soc"), selector: { entity: { domain: "sensor" } } },
-            },
-          },
-        },
-      },
       { name: "solar_entity", selector: { entity: { domain: "sensor" } } },
       { name: "solar_max", selector: { number: { min: 1, max: 30, step: 0.5, mode: "box" } } },
       { name: "battery_entity", selector: { entity: { domain: "sensor" } } },

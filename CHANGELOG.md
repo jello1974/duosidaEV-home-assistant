@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.2.1
+- Card editor: the list of vehicles is now edited with its own rows (name, charging sensor, battery sensor) and Add / Remove buttons, on any Home Assistant version.
+
 ## 2.2.0
 - Card: list of vehicles (name, charging sensor, battery %); the one that is charging gets a pulsing circle with its name and battery level.
 - Fixed: surplus switches could end up disabled. Only the fixed list of cloud-only entities is disabled now, and surplus entities an earlier build had disabled are enabled again.

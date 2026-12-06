@@ -131,8 +131,8 @@ vehicles:
 ```
 
 With a single car and no `charging` sensor, the circle shows whenever the
-charger is charging. The visual editor has a list for this on recent Home
-Assistant versions; otherwise use YAML.
+charger is charging. The visual editor has an *Add vehicle* list for this (name, charging sensor,
+battery sensor per car).
 
 <p align="center"><img src="docs/card-vehicle.png" alt="Card showing the car being charged" width="300"></p>
 
