@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2
+- Card address now carries a hash of the file, so a changed card is never served from the browser cache.
+- Card version shown in the console now matches the release.
+
 ## 2.1.1
 - Card: optional solar production and house battery sensors shown as two small animated circles beside the charging ring (`solar_entity`, `solar_max`, `battery_entity`).
 - Card: narrow cards no longer overflow.

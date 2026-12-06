@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.0.0";
+const CARD_VERSION = "2.1.2";
 
 const STRINGS = {
   en: {

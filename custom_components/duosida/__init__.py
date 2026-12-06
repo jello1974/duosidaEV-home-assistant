@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -20,7 +21,6 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.loader import async_get_integration
 
 from .const import DEFAULT_PORT, DOMAIN
 from .coordinator import DuosidaConfigEntry, DuosidaCoordinator
@@ -78,11 +78,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _card_hash() -> str:
+    return hashlib.md5(CARD_FILE.read_bytes(), usedforsecurity=False).hexdigest()[:12]
+
+
 async def _async_register_card(hass: HomeAssistant) -> None:
     """Serve ``duosida-card`` and load it on every dashboard, no resource needed."""
     if "http" not in hass.config.components:
         return
-    version = (await async_get_integration(hass, DOMAIN)).version
+    # The address carries a hash of the file, so a changed card is never served from cache.
+    version = await hass.async_add_executor_job(_card_hash)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
     )
