@@ -42,6 +42,7 @@ from .const import (
     MIN_CURRENT,
     SURPLUS_EXCESS,
     SURPLUS_GRID_EXPORT,
+    SURPLUS_SETTLE_SECONDS,
     SURPLUS_START_COOLDOWN,
     SURPLUS_STOP_COOLDOWN,
     SURPLUS_TICK_SECONDS,
@@ -134,6 +135,10 @@ class SurplusController:
         self._low_since: float | None = None
         self._cooldown_until = 0.0
         self._last_write = -1000.0
+        # After a change of current the meter and the charger report the new
+        # power at different moments: readings taken before this time are not
+        # used, or the same watts would be counted twice (and the current swings).
+        self._settle_until = 0.0
         self._stopped_by_us = False
         self._busy = False
 
@@ -153,6 +158,8 @@ class SurplusController:
         # window the readings are averaged over (none when following each change).
         self.adjust_gap = float(ADJUST_FLOOR_SECONDS if self.on_change else interval)
         self.window = 0.0 if self.on_change else self.adjust_gap
+        # Never longer than the user's own minimum time between two changes.
+        self.settle = min(float(SURPLUS_SETTLE_SECONDS), self.adjust_gap)
 
     # ------------------------------------------------------------- lifecycle
 
@@ -262,6 +269,11 @@ class SurplusController:
             self._set(STATUS_CHARGER_UNAVAILABLE)
             return
 
+        if now < self._settle_until and data.state is ChargerState.CHARGING:
+            # Our own change of current is still showing up in the readings.
+            self._set(STATUS_CHARGING)
+            return
+
         raw = self._read_sensor_w()
         if raw is None:
             # Hold the last settings: a sensor blip must not stop a session.
@@ -271,6 +283,7 @@ class SurplusController:
         state = data.state
         charging = state is ChargerState.CHARGING
         status = data.status
+        sensor_w = raw
         if self.kind == SURPLUS_GRID_EXPORT and charging:
             raw += status.power or 0.0
         available = raw - self.offset
@@ -285,6 +298,19 @@ class SurplusController:
         volts = status.voltage if status.voltage and status.voltage > 100 else 230.0
         raw_amps, target = amps_for(smooth, volts, self.max_amps)
         self.target_amps = target if raw_amps >= MIN_CURRENT else None
+        _LOGGER.debug(
+            "Surplus: sensor %.0f W + charger %.0f W - offset %.0f W = %.0f W "
+            "(smoothed %.0f W at %.0f V) -> %s A, charger limit %s A, state %s",
+            sensor_w,
+            (status.power or 0.0) if (self.kind == SURPLUS_GRID_EXPORT and charging) else 0.0,
+            self.offset,
+            available,
+            smooth,
+            volts,
+            raw_amps,
+            coordinator.max_current,
+            state,
+        )
 
         if not status.vehicle_connected:
             self._stopped_by_us = False
@@ -304,6 +330,8 @@ class SurplusController:
         ):
             await coordinator.async_set_max_current(target)
             self._last_write = now
+            self._settle_until = now + self.settle
+            self._samples.clear()
 
         if self.auto_enabled and too_low:
             if self._low_since is None:
@@ -369,6 +397,8 @@ class SurplusController:
             await coordinator.async_set_max_current(target)
             self._last_write = now
         await coordinator.async_start_charging()
+        self._settle_until = now + self.settle * 2
+        self._samples.clear()
         self._start_since = None
         self._stopped_by_us = False
         self._cooldown_until = now + SURPLUS_START_COOLDOWN

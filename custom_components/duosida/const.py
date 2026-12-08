@@ -63,6 +63,9 @@ DEFAULT_ADJUST_INTERVAL: Final = "30"
 # Even "on change" never writes to the charger faster than this.
 ADJUST_FLOOR_SECONDS: Final = 5
 # After starting or stopping on our own, wait before the next such decision.
+# Seconds after a change of current during which the readings are not used
+# (meter and charger report the new power with a delay).
+SURPLUS_SETTLE_SECONDS: Final = 12
 SURPLUS_START_COOLDOWN: Final = 120
 SURPLUS_STOP_COOLDOWN: Final = 300
 

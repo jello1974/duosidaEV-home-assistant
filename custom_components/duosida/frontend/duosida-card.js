@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.2.1";
+const CARD_VERSION = "2.3.1";
 
 const STRINGS = {
   en: {
@@ -67,6 +67,15 @@ const STRINGS = {
     style_compact: "Two small buttons in the header",
     editor_name: "Name (optional)",
     editor_prefix: "Entity prefix (sensor.<prefix>_status ...)",
+    editor_entities: "Entities (optional)",
+    editor_entities_hint: "Leave empty to find them automatically from the prefix. Pick an entity only to override one.",
+    ent_status: "Status", ent_power: "Power", ent_current: "Current", ent_voltage: "Voltage",
+    ent_session: "Session energy", ent_today: "Today's energy", ent_total: "Total energy",
+    ent_temperature: "Temperature", ent_max_current: "Maximal current (number)",
+    ent_switch: "Charging switch", ent_plugged: "Vehicle connected",
+    ent_surplus_status: "Surplus status", ent_surplus_available: "Surplus available",
+    ent_surplus_adjust: "Surplus: adjust current switch", ent_surplus_auto: "Surplus: start/stop switch",
+    ent_surplus_offset: "Surplus offset (number)",
     editor_controls: "Show controls",
     editor_stats: "Show statistics",
     editor_total: "Show total energy",
@@ -132,6 +141,15 @@ const STRINGS = {
     style_compact: "Două butoane mici în antet",
     editor_name: "Nume (opțional)",
     editor_prefix: "Prefix entități (sensor.<prefix>_status ...)",
+    editor_entities: "Entități (opțional)",
+    editor_entities_hint: "Lasă gol ca să fie găsite automat după prefix. Alege o entitate doar ca să o înlocuiești pe una.",
+    ent_status: "Status", ent_power: "Putere", ent_current: "Curent", ent_voltage: "Tensiune",
+    ent_session: "Energie sesiune", ent_today: "Energie azi", ent_total: "Energie totală",
+    ent_temperature: "Temperatură", ent_max_current: "Curent maxim (number)",
+    ent_switch: "Comutator încărcare", ent_plugged: "Vehicul conectat",
+    ent_surplus_status: "Status surplus", ent_surplus_available: "Surplus disponibil",
+    ent_surplus_adjust: "Surplus: comutator ajustare curent", ent_surplus_auto: "Surplus: comutator pornire/oprire",
+    ent_surplus_offset: "Offset surplus (number)",
     editor_controls: "Arată controalele",
     editor_stats: "Arată statisticile",
     editor_total: "Arată energia totală",
@@ -928,12 +946,14 @@ class DuosidaCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = { prefix: "duosida", ...config };
     this._render();
+    this._renderEntities();
     this._renderVehicles(false);
   }
 
   set hass(hass) {
     this._hass = hass;
     if (this._form) this._form.hass = hass;
+    if (this._entForm) this._entForm.hass = hass;
     (this._rows || []).forEach((f) => (f.hass = hass));
   }
 
@@ -941,6 +961,47 @@ class DuosidaCardEditor extends HTMLElement {
     this.dispatchEvent(
       new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true })
     );
+  }
+
+  // Optional per-entity overrides. An empty picker keeps the automatic match by prefix.
+  _renderEntities() {
+    if (!this._entBox) {
+      const box = document.createElement("details");
+      box.style.cssText = "margin-top:16px";
+      const sum = document.createElement("summary");
+      sum.textContent = this._t("editor_entities");
+      sum.style.cssText = "font-weight:600;cursor:pointer;color:var(--primary-text-color);margin-bottom:8px";
+      const hint = document.createElement("div");
+      hint.textContent = this._t("editor_entities_hint");
+      hint.style.cssText = "font-size:12px;color:var(--secondary-text-color);margin:6px 0 10px";
+      const form = document.createElement("ha-form");
+      const dom = (role) => DEFAULT_ENTITIES[role].split(".")[0];
+      form.schema = Object.keys(DEFAULT_ENTITIES).map((role) => ({
+        name: role,
+        selector: { entity: { domain: dom(role) } },
+      }));
+      form.computeLabel = (schema) => this._t(`ent_${schema.name}`);
+      form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        const entities = {};
+        Object.entries(ev.detail.value || {}).forEach(([k, v]) => {
+          if (v) entities[k] = v;
+        });
+        const next = { ...this._config };
+        if (Object.keys(entities).length) next.entities = entities;
+        else delete next.entities;
+        this._config = next;
+        this._emit();
+      });
+      box.append(sum, hint, form);
+      this.appendChild(box);
+      this._entBox = box;
+      this._entForm = form;
+    }
+    this._entForm.hass = this._hass;
+    this._entForm.data = { ...(this._config.entities || {}) };
+    // keep the vehicle list below this section
+    if (this._vehBox) this.appendChild(this._vehBox);
   }
 
   _vehicles() {

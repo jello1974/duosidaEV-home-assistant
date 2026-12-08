@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.2
+- Surplus charging: after every change of the charger's current the readings are ignored for a short time (12 s, or the minimum time between changes if that is shorter). The meter and the charger report the new power at different moments, so the same watts were counted twice and the current swung up and down.
+- The readings collected before a change are dropped, so the average only contains values taken at the same current.
+- The decision is written to the debug log on every round: sensor, charger power, offset, available power, resulting amps. Use it with `custom_components.duosida: debug` when reporting a problem.
+
+## 2.3.1
+- Card editor: new collapsible "Entities (optional)" section with a picker for every entity the card uses. Empty pickers keep the automatic match by prefix, so you can override just one entity. Same as `entities:` in YAML.
+
 ## 2.3.0
 - Cloud mode is back as an option. Adding the integration now asks: **Local** (TCP 9988, no account) or **Cloud** (Duosida / DS Charge account, polling as in the original integration).
 - Existing cloud entries keep working as cloud entries. Use *Reconfigure* on an entry to move it to local control.

@@ -401,3 +401,27 @@ async def test_on_change_follows_every_sensor_update(
         assert mocks["set"].await_args.args[0] > first
     finally:
         stop_patches(patches)
+
+
+async def test_readings_right_after_a_change_are_not_used(
+    hass: HomeAssistant, entry: MockConfigEntry, charger: FakeCharger
+) -> None:
+    """A late meter must not make the same watts count twice and swing the current."""
+    controller, clock, mocks, patches = await prepare(hass, entry, charger, "status_charging")
+    try:
+        controller.adjust_enabled = True
+        hass.states.async_set(SENSOR, "2500", {"unit_of_measurement": "W"})
+        await controller.async_tick()
+        assert mocks["set"].await_count == 1
+        assert controller._settle_until > clock.now
+        # Still inside the settle time: a new reading changes nothing.
+        clock.now += 5
+        hass.states.async_set(SENSOR, "4000", {"unit_of_measurement": "W"})
+        await controller.async_tick()
+        assert mocks["set"].await_count == 1
+        # After it the controller acts again.
+        clock.now += 40
+        await controller.async_tick()
+        assert mocks["set"].await_count == 2
+    finally:
+        stop_patches(patches)
