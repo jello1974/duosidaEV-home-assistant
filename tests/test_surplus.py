@@ -425,3 +425,41 @@ async def test_readings_right_after_a_change_are_not_used(
         assert mocks["set"].await_count == 2
     finally:
         stop_patches(patches)
+
+
+async def test_battery_discharge_is_not_counted_as_surplus(
+    hass: HomeAssistant, entry: MockConfigEntry, charger: FakeCharger
+) -> None:
+    """Battery discharge is taken off the surplus, battery charging is added."""
+    controller, clock, mocks, patches = await prepare(hass, entry, charger, "status_charging")
+    try:
+        controller.adjust_enabled = True
+        hass.states.async_set(SENSOR, "2500", {"unit_of_measurement": "W"})
+        await controller.async_tick()
+        plain = controller.available_w
+        assert controller.battery_w == 0
+
+        controller.battery_entity = "sensor.battery_power"
+        controller.battery_invert = False
+        hass.states.async_set("sensor.battery_power", "0.6", {"unit_of_measurement": "kW"})
+        clock.now += 40
+        await controller.async_tick()
+        assert controller.battery_w == 600
+        assert controller.available_w == plain - 600
+
+        # Sign the other way round: positive means charging, so this is a discharge.
+        controller.battery_invert = True
+        hass.states.async_set("sensor.battery_power", "-600", {"unit_of_measurement": "W"})
+        clock.now += 40
+        await controller.async_tick()
+        assert controller.battery_w == 600
+
+        # Power going into the battery is available for the car (the offset
+        # says how much of it the battery keeps).
+        hass.states.async_set("sensor.battery_power", "600", {"unit_of_measurement": "W"})
+        clock.now += 40
+        await controller.async_tick()
+        assert controller.battery_w == -600
+        assert controller.available_w == plain + 600
+    finally:
+        stop_patches(patches)

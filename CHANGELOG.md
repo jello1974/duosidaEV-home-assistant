@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.6
+- Surplus charging: optional **home battery power** sensor. Power the battery gives out is taken off the surplus, because it is not solar power (a hybrid inverter can export battery power, which made the "available" figure larger than the solar production). Power going into the battery is added, because the car can use it instead; the **offset** is how much of it the battery should keep. The sensor is positive while discharging by default; tick the new option if yours is positive while charging. W and kW are both understood. If the sensor is unavailable the battery counts as 0.
+- The debug line of each decision now shows the battery power too.
+
+## 2.3.5
+- The charger resets its local session about every 15 minutes (the reset packets come from the charger itself). During the short reconnection, entities now keep their last values for up to 150 s instead of turning "unavailable". They carry the attribute `connection: reconnecting` meanwhile. After that they become unavailable as before. The surplus controller still waits for a live connection.
+- The reconnection starts exactly when the waiting time is over, not at the next 15 s poll, so it takes about 30 s instead of 45 s.
+
+## 2.3.4
+- Waiting time between reconnection attempts is shorter (30, 45, then 60 s instead of 60, 120, then 300 s). A charger that closes the connection right after accepting it was kept "offline" for up to five minutes.
+- A command (slider, start/stop, surplus control) now tries to connect at once instead of failing while the integration waits for its next attempt. If it connects, the entities come back immediately.
+
+## 2.3.3
+- Clearer wording for the surplus sensor type: "Grid export, measured while the charger runs (its draw is added back)" and "Free power, already calculated (used as it is)", with a longer explanation. Choosing the wrong one made the charger stay at the minimum current.
+
 ## 2.3.2
 - Surplus charging: after every change of the charger's current the readings are ignored for a short time (12 s, or the minimum time between changes if that is shorter). The meter and the charger report the new power at different moments, so the same watts were counted twice and the current swung up and down.
 - The readings collected before a change are dropped, so the average only contains values taken at the same current.

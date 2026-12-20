@@ -320,21 +320,29 @@ async def test_entities_the_local_version_lacks_are_disabled(
 async def test_connection_loss_and_patient_reconnect(
     hass: HomeAssistant, entry: MockConfigEntry, charger: FakeCharger
 ) -> None:
-    """Entities go unavailable on a drop and recover after the back-off."""
+    """A drop keeps the last values for a while, then entities go unavailable and recover."""
     await setup_entry(hass, entry, charger, "status_charging")
     coordinator = entry.runtime_data
     assert charger.connections == 1
 
     await charger.drop()
     await settle(hass)
-    assert state(hass, "sensor.duosida_power") == "unavailable"
-    assert state(hass, "number.duosida_set_maximal_current") == "unavailable"
+    # Right after the drop the last values stay, marked as reconnecting.
+    assert state(hass, "sensor.duosida_power") != "unavailable"
+    attrs = hass.states.get("sensor.duosida_power").attributes
+    assert attrs["connection"] == "reconnecting"
 
     # Too early: the coordinator waits instead of hammering the charger.
     await coordinator.async_refresh()
     await settle(hass)
     assert charger.connections == 1
+
+    # Once the grace time is over the entities are unavailable.
+    coordinator._last_up -= 1000
+    await coordinator.async_refresh()
+    await settle(hass)
     assert state(hass, "sensor.duosida_power") == "unavailable"
+    assert state(hass, "number.duosida_set_maximal_current") == "unavailable"
 
     # After the wait it reconnects, and the status comes back with the boot.
     charger.after_boot = (MESSAGES["status_available"],)
@@ -491,3 +499,20 @@ async def test_surplus_entities_disabled_by_an_earlier_build_are_enabled_again(
     await setup_entry(hass, entry, charger, "status_available")
     assert registry.async_get(stuck.entity_id).disabled_by is None
     assert registry.async_get(chosen.entity_id).disabled_by is er.RegistryEntryDisabler.USER
+
+
+async def test_command_reconnects_at_once_when_the_poll_is_waiting() -> None:
+    """A command does not wait for the next scheduled attempt."""
+    from custom_components.duosida.coordinator import DuosidaCoordinator  # noqa: PLC0415
+
+    coordinator = AsyncMock(spec=DuosidaCoordinator)
+    coordinator.client = AsyncMock()
+    coordinator.client.connected = False
+    connected = AsyncMock()
+    coordinator._async_connect = connected
+
+    async def command() -> None:
+        return None
+
+    await DuosidaCoordinator._async_command(coordinator, command())
+    connected.assert_awaited_once_with(force=True)

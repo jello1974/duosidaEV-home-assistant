@@ -73,8 +73,10 @@
         "description": "Alege senzorul care raportează puterea de surplus (W sau kW). Apoi pornește „Duosida surplus adjust current” și/sau „Duosida surplus start stop” și folosește „Duosida surplus offset” ca să păstrezi o rezervă de putere.",
         "data": {
           "surplus_entity": "Senzor putere surplus",
-          "surplus_type": "Ce raportează senzorul",
+          "surplus_type": "Ce arată senzorul",
           "surplus_invert": "Inversează semnul (senzorul e negativ când exportă)",
+          "battery_entity": "Puterea bateriei casei (opțional)",
+          "battery_invert": "Senzorul bateriei e pozitiv la încărcare (implicit: pozitiv la descărcare)",
           "start_delay": "Pornește doar după ce surplusul a fost suficient timp de",
           "stop_delay": "Oprește doar după ce surplusul a fost prea mic timp de",
           "surplus_max_current": "Nu încărca niciodată peste (A)",
@@ -82,7 +84,7 @@
         },
         "data_description": {
           "surplus_entity": "De exemplu senzorul de putere la rețea al invertorului sau al contorului inteligent. Lasă gol ca să dezactivezi încărcarea din surplus.",
-          "surplus_type": "Putere exportată: ce merge în rețea; consumul stației se adaugă înapoi cât timp încarcă. Putere liberă: este deja puterea pe care o poți folosi pentru încărcare.",
+          "surplus_type": "Export în rețea: valoarea obișnuită de la contor, pozitivă când trimiți energie în rețea. Este deja micșorată cu ce trage stația, de aceea consumul stației se adaugă înapoi cât timp încarcă. Putere liberă: o valoare care este deja puterea disponibilă pentru încărcare; nu se adaugă nimic.",
           "start_delay": "Secunde. Evită pornirea la un nor trecător.",
           "stop_delay": "Secunde. Evită oprirea la un nor trecător.",
           "adjust_interval": "Cât de des poate fi schimbat curentul stației. „La schimbarea senzorului” urmărește fiecare citire nouă (niciodată mai rapid de 5 s)."
@@ -100,8 +102,8 @@
   "selector": {
     "surplus_type": {
       "options": {
-        "grid_export": "Putere exportată în rețea",
-        "excess": "Putere liberă disponibilă pentru încărcare"
+        "grid_export": "Export în rețea, măsurat cu stația pornită (consumul stației se adaugă înapoi)",
+        "excess": "Putere liberă, deja calculată (se folosește ca atare)"
       }
     },
     "adjust_interval": {

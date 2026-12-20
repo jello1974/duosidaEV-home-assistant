@@ -73,8 +73,10 @@
         "description": "Pick the sensor that reports your surplus power (W or kW). Then switch \"Duosida surplus adjust current\" and/or \"Duosida surplus start stop\" on, and use \"Duosida surplus offset\" to keep some power back.",
         "data": {
           "surplus_entity": "Surplus power sensor",
-          "surplus_type": "What the sensor reports",
+          "surplus_type": "What the sensor shows",
           "surplus_invert": "Invert the sign (the sensor is negative when exporting)",
+          "battery_entity": "Home battery power (optional)",
+          "battery_invert": "Battery sensor is positive while charging (default: positive while discharging)",
           "start_delay": "Start only after the surplus has been enough for",
           "stop_delay": "Stop only after the surplus has been too low for",
           "surplus_max_current": "Never charge above (A)",
@@ -82,7 +84,7 @@
         },
         "data_description": {
           "surplus_entity": "For example the grid power sensor of your inverter or smart meter. Leave empty to turn surplus charging off.",
-          "surplus_type": "Exported power: what goes to the grid; the draw of the charger itself is added back while it charges. Free power: already the power you can use for charging.",
+          "surplus_type": "Grid export: the usual smart-meter value, positive when you send power to the grid. It is already reduced by what the charger draws, so the charger's power is added back while it charges. Free power: a value that already is the power available for charging; nothing is added.",
           "start_delay": "Seconds. Avoids starting on a passing cloud.",
           "stop_delay": "Seconds. Avoids stopping on a passing cloud.",
           "adjust_interval": "How often the charger's current may be changed. \"On sensor change\" follows every new reading (never faster than every 5 s)."
@@ -100,8 +102,8 @@
   "selector": {
     "surplus_type": {
       "options": {
-        "grid_export": "Power exported to the grid",
-        "excess": "Free power available for charging"
+        "grid_export": "Grid export, measured while the charger runs (its draw is added back)",
+        "excess": "Free power, already calculated (used as it is)"
       }
     },
     "adjust_interval": {

@@ -48,11 +48,19 @@ class DuosidaEntity(CoordinatorEntity[DuosidaCoordinator]):
         )
 
     @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Say so while the shown values are the last ones before a dropped connection."""
+        data = self.coordinator.data
+        if data is not None and data.holding and not data.connected:
+            return {"connection": "reconnecting"}
+        return None
+
+    @property
     def available(self) -> bool:
         """Available while the charger is connected (and, if needed, talking)."""
         if self._always_available:
             return True
         data = self.coordinator.data
-        if not super().available or data is None or not data.connected:
+        if not super().available or data is None or not (data.connected or data.holding):
             return False
         return not self._requires_status or data.status is not None

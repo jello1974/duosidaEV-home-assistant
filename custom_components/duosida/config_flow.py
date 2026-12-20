@@ -57,6 +57,8 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_START_DELAY,
     CONF_STOP_DELAY,
+    CONF_BATTERY_ENTITY,
+    CONF_BATTERY_INVERT,
     CONF_SURPLUS_ENTITY,
     CONF_SURPLUS_INVERT,
     CONF_SURPLUS_MAX_CURRENT,
@@ -411,6 +413,13 @@ class DuosidaOptionsFlow(OptionsFlow):
                 ),
                 vol.Required(
                     CONF_SURPLUS_INVERT, default=current.get(CONF_SURPLUS_INVERT, False)
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_BATTERY_ENTITY,
+                    description={"suggested_value": current.get(CONF_BATTERY_ENTITY)},
+                ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+                vol.Required(
+                    CONF_BATTERY_INVERT, default=current.get(CONF_BATTERY_INVERT, False)
                 ): BooleanSelector(),
                 vol.Required(
                     CONF_ADJUST_INTERVAL,

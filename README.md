@@ -163,6 +163,8 @@ Charge the car from the power your panels export, instead of the grid.
 | Surplus power sensor | A sensor in W or kW (kW is converted). Empty = feature off. |
 | What the sensor reports | *Power exported to the grid* (default): the charger's own draw is added back while it charges, because the grid meter already sees it. *Free power*: the value is already what you can use for charging. |
 | Invert the sign | For meters that show export as a negative number. |
+| Home battery power (optional) | A sensor in W or kW. Power the battery gives out is not solar surplus, so it is subtracted. Power going into the battery is added, since the car can take it; set the offset to the power the battery should keep. Positive = discharging by default. |
+| Battery sensor is positive while charging | Tick it if your battery sensor uses the opposite sign. |
 | Change the current every | 15, 30 or 60 seconds, or *on every sensor change* (never faster than every 5 s). Readings are averaged over the same time, none for *on change*. |
 | Start after / Stop after | How long the surplus must be enough / too low before the charger is started / stopped (default 60 s / 300 s), so a passing cloud does nothing. |
 | Never charge above | Upper limit for the current the controller sets (A). |

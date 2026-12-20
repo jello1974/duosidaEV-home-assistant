@@ -31,6 +31,8 @@ from .const import (
     CONF_ADJUST_INTERVAL,
     CONF_START_DELAY,
     CONF_STOP_DELAY,
+    CONF_BATTERY_ENTITY,
+    CONF_BATTERY_INVERT,
     CONF_SURPLUS_ENTITY,
     CONF_SURPLUS_INVERT,
     CONF_SURPLUS_MAX_CURRENT,
@@ -146,6 +148,12 @@ class SurplusController:
         self.entity_id: str | None = options.get(CONF_SURPLUS_ENTITY) or None
         self.kind: str = options.get(CONF_SURPLUS_TYPE, SURPLUS_GRID_EXPORT)
         self.invert: bool = bool(options.get(CONF_SURPLUS_INVERT, False))
+        # Optional home battery power. What the battery gives out is not solar
+        # surplus, so it is taken off. What it takes in is available for the car;
+        # the offset is how much of it the battery should keep.
+        self.battery_entity: str | None = options.get(CONF_BATTERY_ENTITY) or None
+        self.battery_invert: bool = bool(options.get(CONF_BATTERY_INVERT, False))
+        self.battery_w: float = 0.0
         self.start_delay = float(options.get(CONF_START_DELAY, DEFAULT_START_DELAY))
         self.stop_delay = float(options.get(CONF_STOP_DELAY, DEFAULT_STOP_DELAY))
         self.max_amps = max(
@@ -209,10 +217,11 @@ class SurplusController:
 
     # --------------------------------------------------------------- reading
 
-    def _read_sensor_w(self) -> float | None:
-        if not self.entity_id:
+    def _read_sensor_w(self, entity_id: str | None = None, invert: bool | None = None) -> float | None:
+        entity_id = entity_id or self.entity_id
+        if not entity_id:
             return None
-        state = self.hass.states.get(self.entity_id)
+        state = self.hass.states.get(entity_id)
         if state is None or state.state in ("unknown", "unavailable", ""):
             return None
         try:
@@ -224,7 +233,7 @@ class SurplusController:
             value *= 1000
         elif unit == "MW":
             value *= 1_000_000
-        return -value if self.invert else value
+        return -value if (self.invert if invert is None else invert) else value
 
     # ------------------------------------------------------------------ tick
 
@@ -286,7 +295,15 @@ class SurplusController:
         sensor_w = raw
         if self.kind == SURPLUS_GRID_EXPORT and charging:
             raw += status.power or 0.0
-        available = raw - self.offset
+        # Battery discharge is not solar surplus (taken off), battery charging is
+        # available for the car (added). A missing reading counts as 0.
+        self.battery_w = 0.0
+        if self.battery_entity:
+            reading = self._read_sensor_w(self.battery_entity, False)
+            if reading is not None:
+                # Normalised: positive = discharging, negative = charging.
+                self.battery_w = -reading if self.battery_invert else reading
+        available = raw - self.battery_w - self.offset
         self._samples.append((now, available))
         while len(self._samples) > 1 and now - self._samples[0][0] > self.window:
             self._samples.popleft()
@@ -299,10 +316,11 @@ class SurplusController:
         raw_amps, target = amps_for(smooth, volts, self.max_amps)
         self.target_amps = target if raw_amps >= MIN_CURRENT else None
         _LOGGER.debug(
-            "Surplus: sensor %.0f W + charger %.0f W - offset %.0f W = %.0f W "
+            "Surplus: sensor %.0f W + charger %.0f W - battery %.0f W - offset %.0f W = %.0f W "
             "(smoothed %.0f W at %.0f V) -> %s A, charger limit %s A, state %s",
             sensor_w,
             (status.power or 0.0) if (self.kind == SURPLUS_GRID_EXPORT and charging) else 0.0,
+            self.battery_w,
             self.offset,
             available,
             smooth,

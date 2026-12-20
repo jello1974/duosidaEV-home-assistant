@@ -19,8 +19,11 @@ STATUS_STALE_SECONDS: Final = 90
 
 # The charger has one TCP session slot, which stays busy for ~30 s after a
 # close, and fast reconnects have been refused for minutes. Be patient.
+# After a lost connection the last values stay visible this long (the charger
+# resets its session about every 15 minutes and is back within a minute).
+OUTAGE_GRACE_SECONDS: Final = 150
 RECONNECT_AFTER_DROP_SECONDS: Final = 30
-RECONNECT_BACKOFF_SECONDS: Final = (60, 120, 300)
+RECONNECT_BACKOFF_SECONDS: Final = (30, 45, 60)
 
 # The settings pull is flaky on the charger, so it is best effort and in the
 # background.
@@ -41,6 +44,8 @@ MAX_CURRENT: Final = 32
 CONF_SURPLUS_ENTITY: Final = "surplus_entity"
 CONF_SURPLUS_TYPE: Final = "surplus_type"
 CONF_SURPLUS_INVERT: Final = "surplus_invert"
+CONF_BATTERY_ENTITY: Final = "battery_entity"
+CONF_BATTERY_INVERT: Final = "battery_invert"
 CONF_START_DELAY: Final = "start_delay"
 CONF_STOP_DELAY: Final = "stop_delay"
 CONF_SURPLUS_MAX_CURRENT: Final = "surplus_max_current"

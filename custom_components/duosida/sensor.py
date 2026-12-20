@@ -245,7 +245,12 @@ class DuosidaSurplusStatus(DuosidaEntity, SensorEntity):
         return self.coordinator.surplus.status
 
     @property
-    def extra_state_attributes(self) -> dict[str, int | None]:
+    def extra_state_attributes(self) -> dict[str, int | str | None]:
         """Return the target current and any running countdown."""
         surplus = self.coordinator.surplus
-        return {"target_current": surplus.target_amps, "seconds_left": surplus.seconds_left}
+        attrs: dict[str, int | str | None] = {
+            "target_current": surplus.target_amps,
+            "seconds_left": surplus.seconds_left,
+        }
+        attrs.update(super().extra_state_attributes or {})
+        return attrs

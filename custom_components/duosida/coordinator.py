@@ -25,6 +25,7 @@ from .duosida_ev import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -38,6 +39,7 @@ from .const import (
     DOMAIN,
     MAX_CURRENT,
     MIN_CURRENT,
+    OUTAGE_GRACE_SECONDS,
     RECONNECT_AFTER_DROP_SECONDS,
     RECONNECT_BACKOFF_SECONDS,
     STATUS_STALE_SECONDS,
@@ -76,6 +78,8 @@ class DuosidaData:
     today_energy: float | None
     direct_work_mode: bool | None
     stop_on_disconnect: bool | None
+    # Connection lost a moment ago: the last values are still shown.
+    holding: bool = False
 
     @property
     def state(self) -> ChargerState | None:
@@ -134,6 +138,8 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
             self._next_attempt = closed + RECONNECT_AFTER_DROP_SECONDS
         self._outage_logged = False
         self._was_connected = False
+        self._last_up: float | None = None
+        self._retry_cancel: Any = None
         self._config_due = 0.0
         self._config_task: Any = None
 
@@ -157,6 +163,7 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
     async def async_shutdown(self) -> None:
         """Stop polling, forget the listener and close the session gracefully."""
         await super().async_shutdown()
+        self._cancel_retry()
         self._remove_listener()
         await self.client.disconnect()
         _CLOSED_AT[self.client.host] = time.monotonic()
@@ -173,6 +180,7 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
             # The slot stays busy for a while after a close; don't hurry back.
             self._failures = 0
             self._next_attempt = time.monotonic() + RECONNECT_AFTER_DROP_SECONDS
+            self._schedule_retry(RECONNECT_AFTER_DROP_SECONDS)
             _LOGGER.warning(
                 "Lost the connection to the charger at %s; will try again in %s s",
                 self.client.host,
@@ -205,8 +213,8 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
         self._maybe_refresh_configuration()
         return self._snapshot()
 
-    async def _async_connect(self) -> None:
-        if time.monotonic() < self._next_attempt:
+    async def _async_connect(self, *, force: bool = False) -> None:
+        if not force and time.monotonic() < self._next_attempt:
             raise UpdateFailed("Waiting before reconnecting to the charger")
         try:
             await self.client.connect()
@@ -216,11 +224,13 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
             ]
             self._failures += 1
             self._next_attempt = time.monotonic() + delay
+            self._schedule_retry(delay)
             raise UpdateFailed(
                 f"Cannot connect to the charger at {self.client.host}: {err}"
             ) from err
         self._failures = 0
         self._next_attempt = 0.0
+        self._cancel_retry()
         self._was_connected = True
         if self._outage_logged:
             _LOGGER.info("Reconnected to the charger at %s", self.client.host)
@@ -228,11 +238,39 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
         # Settings may have changed while we were away (e.g. by the cloud app).
         self._config_due = 0.0
 
+    def _cancel_retry(self) -> None:
+        if self._retry_cancel is not None:
+            self._retry_cancel()
+            self._retry_cancel = None
+
+    def _schedule_retry(self, delay: float) -> None:
+        """Try again when the waiting time is over, not at the next 15 s tick."""
+        self._cancel_retry()
+
+        @callback
+        def _retry(_now: Any) -> None:
+            self._retry_cancel = None
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_request_refresh(), name=f"{DOMAIN} reconnect"
+            )
+
+        self._retry_cancel = async_call_later(self.hass, delay + 0.5, _retry)
+
     def _snapshot(self) -> DuosidaData:
         client = self.client
         status = client.status
+        now = time.monotonic()
+        if client.connected:
+            self._last_up = now
+        holding = (
+            not client.connected
+            and status is not None
+            and self._last_up is not None
+            and now - self._last_up <= OUTAGE_GRACE_SECONDS
+        )
         if (
-            status is not None
+            not holding
+            and status is not None
             and (dt_util.utcnow() - status.received_at).total_seconds() > STATUS_STALE_SECONDS
         ):
             status = None
@@ -244,6 +282,7 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
             today_energy=self._today_energy(status.total_energy if status else None),
             direct_work_mode=self.direct_work_mode,
             stop_on_disconnect=self.stop_on_disconnect,
+            holding=holding,
         )
 
     # ----------------------------------------------------- today's energy
@@ -299,6 +338,14 @@ class DuosidaCoordinator(DataUpdateCoordinator[DuosidaData]):
     # ------------------------------------------------------------- commands
 
     async def _async_command(self, command: Any) -> None:
+        if not self.client.connected:
+            # Someone asked for something: try now instead of waiting for the
+            # next scheduled attempt. A success also brings the entities back.
+            try:
+                await self._async_connect(force=True)
+            except UpdateFailed as err:
+                command.close()  # never awaited: avoid the warning
+                raise HomeAssistantError(f"The charger is not reachable: {err}") from err
         try:
             await command
         except DuosidaError as err:
