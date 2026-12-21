@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.3.8";
+const CARD_VERSION = "2.3.9";
 
 const STRINGS = {
   en: {
@@ -455,6 +455,11 @@ class DuosidaCard extends HTMLElement {
     const own = this._config.entities && this._config.entities[role];
     if (own) return own;
     const p = this._config.prefix;
+    // Cloud: the "accEnergy" counter jumps around; the report total is the real one.
+    if (role === "total" && this._hass && this._cloudButton()) {
+      const report = `sensor.${p}_totalconsumption`;
+      if (this._hass.states[report]) return report;
+    }
     const plain = DEFAULT_ENTITIES[role].replace("{p}", p);
     // entities created next to the device name: switch.duosida_charger_duosida_charging
     const named = DEFAULT_ENTITIES[role].replace("{p}_", `${p}_charger_${p}_`);
