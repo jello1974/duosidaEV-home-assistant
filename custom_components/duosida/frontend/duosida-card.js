@@ -4,7 +4,7 @@
  * Plain web component, no dependencies. MIT licensed.
  */
 
-const CARD_VERSION = "2.3.1";
+const CARD_VERSION = "2.3.7";
 
 const STRINGS = {
   en: {
@@ -462,6 +462,25 @@ class DuosidaCard extends HTMLElement {
     return plain;
   }
 
+  // Cloud entries have no charging switch: they have a start/stop button instead.
+  _cloudButton() {
+    if (this._state("switch")) return null;
+    const own = this._config.entities && this._config.entities.switch;
+    if (own && own.startsWith("button.")) return this._hass.states[own] ? own : null;
+    const id = `button.${this._config.prefix}_start_stop_charging`;
+    return this._hass.states[id] ? id : null;
+  }
+
+  // The status as the card knows it. The cloud version words it a little
+  // differently ("Status.Charging", "Finished"); the local one uses OCPP names.
+  _statusName() {
+    const st = this._state("status");
+    if (!st) return "unknown";
+    let v = String(st.state).replace(/^Status\./, "");
+    if (v === "Finished") v = "Finishing";
+    return v;
+  }
+
   _state(role) {
     return this._hass.states[this._id(role)];
   }
@@ -551,7 +570,7 @@ class DuosidaCard extends HTMLElement {
     const cfg = this._config;
 
     const statusObj = this._state("status");
-    const raw = statusObj ? statusObj.state : "unknown";
+    const raw = statusObj ? this._statusName() : "unknown";
     const offline = !statusObj || raw === "unavailable";
     const key = offline ? "unknown" : PALETTE[raw] ? raw : "unknown";
     const [a, b, glow] = PALETTE[key];
@@ -858,9 +877,13 @@ class DuosidaCard extends HTMLElement {
     }
     el.style.display = "";
     const sw = this._state("switch");
+    const btn = this._cloudButton();
     const num = this._state("max_current");
-    const running = sw ? sw.state === "on" : false;
-    const canSwitch = !!sw && sw.state !== "unavailable";
+    const stat = this._state("status");
+    const running = sw ? sw.state === "on" : !!btn && !!stat && this._statusName() === "Charging";
+    const canSwitch = sw
+      ? sw.state !== "unavailable"
+      : !!btn && this._hass.states[btn].state !== "unavailable";
     const canAmps = !!num && num.state !== "unavailable";
     const min = (num && Number(num.attributes.min)) || 6;
     const max = (num && Number(num.attributes.max)) || 32;
@@ -899,6 +922,11 @@ class DuosidaCard extends HTMLElement {
       if (go) {
         go.addEventListener("click", () => {
           const s = this._state("switch");
+          const b = this._cloudButton();
+          if (!s && b) {
+            this._hass.callService("button", "press", { entity_id: b });
+            return;
+          }
           this._hass.callService("switch", s && s.state === "on" ? "turn_off" : "turn_on", {
             entity_id: this._id("switch"),
           });

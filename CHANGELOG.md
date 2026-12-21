@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.3.7
+- The dashboard card now works with cloud entries too. Cloud mode has no charging switch, so the Start/Stop button presses `button.<prefix>_start_stop_charging`, and "running" is taken from the status. The status words of the cloud version ("Status.Charging", "Finished") are understood. Not available in cloud mode: the vehicle-connected sensor and the solar surplus controls.
+
 ## 2.3.6
 - Surplus charging: optional **home battery power** sensor. Power the battery gives out is taken off the surplus, because it is not solar power (a hybrid inverter can export battery power, which made the "available" figure larger than the solar production). Power going into the battery is added, because the car can use it instead; the **offset** is how much of it the battery should keep. The sensor is positive while discharging by default; tick the new option if yours is positive while charging. W and kW are both understood. If the sensor is unavailable the battery counts as 0.
 - The debug line of each decision now shows the battery power too.

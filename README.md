@@ -85,6 +85,10 @@ Values are **pushed** by the charger about every 10 s; there is no polling.
 The integration ships an animated card and loads it by itself, no resource to
 add. Edit a dashboard, *Add card*, pick **Duosida EV Charger**, or use YAML:
 
+It works in local and in cloud mode. In cloud mode the Start/Stop button presses the
+`start_stop_charging` button of the account, and there is no vehicle-connected
+sensor and no solar surplus.
+
 ```yaml
 type: custom:duosida-card
 name: Garage charger        # optional
