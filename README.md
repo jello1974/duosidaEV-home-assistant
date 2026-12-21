@@ -85,6 +85,10 @@ Values are **pushed** by the charger about every 10 s; there is no polling.
 The integration ships an animated card and loads it by itself, no resource to
 add. Edit a dashboard, *Add card*, pick **Duosida EV Charger**, or use YAML:
 
+If the card is not found ("Custom element not found: duosida-card"), restart Home
+Assistant and refresh the browser. As a last resort add the resource by hand:
+*Settings, Dashboards, Resources*, URL `/duosida/duosida-card.js`, type *JavaScript module*.
+
 It works in local and in cloud mode. In cloud mode the Start/Stop button presses the
 `start_stop_charging` button of the account, and there is no vehicle-connected
 sensor and no solar surplus.

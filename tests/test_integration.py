@@ -516,3 +516,21 @@ async def test_command_reconnects_at_once_when_the_poll_is_waiting() -> None:
 
     await DuosidaCoordinator._async_command(coordinator, command())
     connected.assert_awaited_once_with(force=True)
+
+
+async def test_card_is_loaded_whichever_comes_first(hass, entry) -> None:
+    """The card is added to the frontend even if the frontend is set up later."""
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+    from homeassistant.const import EVENT_COMPONENT_LOADED
+    from homeassistant.setup import async_setup_component as setup_component
+
+    entry.add_to_hass(hass)
+    assert await setup_component(hass, "http", {})
+    assert await setup_component(hass, "duosida", {})
+    await hass.async_block_till_done()
+    # The frontend comes after the integration (its own setup is not run here).
+    hass.data[DATA_EXTRA_MODULE_URL] = set()
+    hass.config.components.add("frontend")
+    hass.bus.async_fire(EVENT_COMPONENT_LOADED, {"component": "frontend"})
+    await hass.async_block_till_done()
+    assert any("/duosida/duosida-card.js" in url for url in hass.data[DATA_EXTRA_MODULE_URL])

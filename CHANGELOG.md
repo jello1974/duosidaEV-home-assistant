@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.8
+- Fixed: the dashboard card was missing ("Custom element not found: duosida-card") on installations where this integration is set up before the frontend. The integration looked once whether the frontend was ready and gave up if it was not; it now adds the card as soon as the frontend is ready, in either order.
+- If the card is still not found, add the resource by hand: Settings, Dashboards, Resources, `/duosida/duosida-card.js`, type *JavaScript module*.
+
 ## 2.3.7
 - The dashboard card now works with cloud entries too. Cloud mode has no charging switch, so the Start/Stop button presses `button.<prefix>_start_stop_charging`, and "running" is taken from the status. The status words of the cloud version ("Status.Charging", "Finished") are understood. Not available in cloud mode: the vehicle-connected sensor and the solar surplus controls.
 

@@ -15,6 +15,7 @@ from homeassistant.const import ATTR_DEVICE_ID, CONF_HOST, CONF_PORT, Platform
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
+from homeassistant.setup import async_when_setup_or_start
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -97,8 +98,14 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
     )
-    if "frontend" in hass.config.components:
+
+    async def _load_card(_hass: HomeAssistant, _component: str) -> None:
         add_extra_js_url(hass, f"{CARD_URL}?v={version}")
+
+    # The frontend may be set up before or after this integration: do it when
+    # it is ready, or at once if it already is. (Checking once and giving up
+    # left the card out whenever this integration came first.)
+    async_when_setup_or_start(hass, "frontend", _load_card)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DuosidaConfigEntry) -> bool:
